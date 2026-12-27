@@ -43,6 +43,16 @@ export interface AgentContext {
   // profile scopes agent-layer rules (Plan/Build, W4).
   permissionsEnabled?: boolean;
   agentProfileId?: string | null;
+  /**
+   * Set when nobody is watching the run (routine, task, sub-agent). A tool that
+   * resolves to `ask` is then stored for a person to approve instead of parking
+   * the run, and is not executed now. Returns the stored request's id.
+   */
+  queueToolAction?: (call: {
+    toolName: string;
+    input: Record<string, unknown>;
+    integrationId?: string;
+  }) => Promise<string>;
   /** Override the ask timeout (ms). Defaults to run-registry's default. */
   permissionTimeoutMs?: number;
   // Knowledge loop, Phase 1: where this run's silent gap signals come from.
@@ -92,7 +102,10 @@ export interface AgentTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  handler: (input: Record<string, unknown>) => Promise<ToolResult>;
+  /** `run` is the context of the run making the call (a sub-agent inherits its permissions). */
+  handler: (input: Record<string, unknown>, run?: AgentContext) => Promise<ToolResult>;
+  /** Set for tools that come from a connected integration. */
+  integrationId?: string;
   isAvailable?: () => boolean;
 }
 

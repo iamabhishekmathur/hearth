@@ -361,6 +361,7 @@ model Org {
   knowledgeProposals   KnowledgeProposal[]
   routineTestCases     RoutineTestCase[]
   routineDryRuns       RoutineDryRun[]
+  toolActionRequests ToolActionRequest[]
 
   @@map("orgs")
 }
@@ -434,6 +435,7 @@ model User {
   integrations       Integration[]
   invitationsSent     Invitation[]         @relation("InvitationInviter")
   invitationsAccepted Invitation[]         @relation("InvitationAcceptedUser")
+  toolActionRequests ToolActionRequest[]
 
   @@map("users")
 }
@@ -670,6 +672,7 @@ model Task {
   sourceSession  ChatSession?        @relation("TaskFromSession", fields: [sourceSessionId], references: [id])
   sourceMessage  ChatMessage?        @relation("TaskFromMessage", fields: [sourceMessageId], references: [id])
   suggestion     TaskSuggestion?
+  toolActionRequests ToolActionRequest[]
 
   @@index([orgId])
   @@index([sourceSessionId])
@@ -999,6 +1002,7 @@ model Routine {
   healthAlerts       RoutineHealthAlert[]
   testCases          RoutineTestCase[]
   dryRuns            RoutineDryRun[]
+  toolActionRequests ToolActionRequest[]
 
   @@index([orgId, teamId, scope])
   @@map("routines")
@@ -1331,6 +1335,42 @@ model ToolPermissionPolicy {
 
   @@index([orgId, agentProfileId, userId])
   @@map("tool_permission_policies")
+}
+
+/// A tool call an unattended run wanted to make, waiting for a person. Stored,
+/// not executed; runs at most once, after approval.
+model ToolActionRequest {
+  id              String    @id @default(uuid())
+  orgId           String    @map("org_id")
+  /// The person the run acts for.
+  userId          String    @map("user_id")
+  /// routine | task | chat (a sub-agent) | other
+  source          String
+  routineId       String?   @map("routine_id")
+  routineRunId    String?   @map("routine_run_id")
+  taskId          String?   @map("task_id")
+  sessionId       String?   @map("session_id")
+  toolName        String    @map("tool_name")
+  /// Set for integration tools; the call goes to this connection.
+  integrationId   String?   @map("integration_id")
+  input           Json
+  /// pending | executing | done | failed | rejected
+  status          String    @default("pending")
+  reviewerId      String?   @map("reviewer_id")
+  reviewerComment String?   @map("reviewer_comment")
+  error           String?
+  createdAt       DateTime  @default(now()) @map("created_at")
+  expiresAt       DateTime  @map("expires_at")
+  resolvedAt      DateTime? @map("resolved_at")
+
+  org     Org      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  routine Routine? @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  task    Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status])
+  @@index([userId, status])
+  @@map("tool_action_requests")
 }
 
 // ──────────────────────────────────────────────

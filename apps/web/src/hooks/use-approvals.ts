@@ -1,37 +1,60 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import type { ApprovalRequest, ToolActionRequest } from '@hearth/shared';
 import { api } from '@/lib/api-client';
-import type { ApprovalRequest } from '@hearth/shared';
 
+/** A routine output held at an approval gate, with what the list endpoint joins in. */
+export interface GateApproval extends ApprovalRequest {
+  run?: { routine?: { name: string } };
+  checkpoint?: { name: string; description?: string | null };
+}
+
+export type Decision = 'approved' | 'rejected';
+
+/** Everything waiting for the caller: agent actions and gated routine outputs. */
 export function useApprovals() {
-  const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [actions, setActions] = useState<ToolActionRequest[]>([]);
+  const [outputs, setOutputs] = useState<GateApproval[]>([]);
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
 
-  const fetchApprovals = useCallback(async () => {
-    setLoading(true);
+  const refresh = useCallback(async () => {
     try {
-      const res = await api.get<{ data: ApprovalRequest[] }>('/approvals');
-      setApprovals(res.data ?? []);
+      const [a, o] = await Promise.all([
+        api.get<{ data: ToolActionRequest[] }>('/approvals/actions'),
+        api.get<{ data: GateApproval[] }>('/approvals'),
+      ]);
+      setActions(a.data ?? []);
+      setOutputs(o.data ?? []);
+      setState('ready');
     } catch {
-      setApprovals([]);
-    } finally {
-      setLoading(false);
+      setState('error');
     }
   }, []);
 
-  const resolveApproval = useCallback(async (id: string, decision: 'approved' | 'rejected' | 'edited', opts?: {
-    comment?: string;
-    editedOutput?: string;
-  }) => {
-    const res = await api.post<{ data: ApprovalRequest }>(`/approvals/${id}/resolve`, {
-      decision,
-      ...opts,
-    });
-    return res.data;
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const resolveAction = useCallback(
+    async (id: string, decision: Decision, comment?: string) =>
+      (
+        await api.post<{ data: ToolActionRequest }>(`/approvals/actions/${id}/resolve`, {
+          decision,
+          comment,
+        })
+      ).data,
+    [],
+  );
+
+  const resolveOutput = useCallback(
+    (id: string, decision: Decision, comment?: string) =>
+      api.post(`/approvals/${id}/resolve`, { decision, comment }),
+    [],
+  );
+
+  const remove = useCallback((id: string) => {
+    setActions((list) => list.filter((x) => x.id !== id));
+    setOutputs((list) => list.filter((x) => x.id !== id));
   }, []);
 
-  useEffect(() => {
-    fetchApprovals();
-  }, [fetchApprovals]);
-
-  return { approvals, loading, fetchApprovals, resolveApproval };
+  return { actions, outputs, state, refresh, resolveAction, resolveOutput, remove };
 }

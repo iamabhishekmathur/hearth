@@ -116,4 +116,38 @@ describe('evaluateToolCall — rule matching', () => {
       evaluateToolCall({ toolName: 'deploy_service', input: { target: { env: 'staging' } }, orgRules: rules }).level,
     ).toBe('allow');
   });
+
+  it.each([
+    'gmail_send_email',
+    'github_create_issue',
+    'notion_create_page',
+    'slack_post_message',
+    'createIssue',
+    'get_or_create_contact',
+    'wire_transfer',
+  ])('defaults: an integration tool that is not clearly a read asks (%s)', (toolName) => {
+    expect(evaluateToolCall({ toolName, input: {}, external: true }).level).toBe('ask');
+  });
+
+  it.each(['gmail_search', 'notion_get_page', 'gdrive_read_file', 'getIssue'])(
+    'defaults: an integration read is allowed (%s)',
+    (toolName) => {
+      expect(evaluateToolCall({ toolName, input: {}, external: true }).level).toBe('allow');
+    },
+  );
+
+  it('an org rule can allow an integration write without asking', () => {
+    const orgRules: PermissionRule[] = [
+      { toolPattern: 'slack_post_message', argPattern: { channel: '#standup' }, level: 'allow' },
+    ];
+    const post = (channel: string) =>
+      evaluateToolCall({
+        toolName: 'slack_post_message',
+        input: { channel },
+        external: true,
+        orgRules,
+      }).level;
+    expect(post('#standup')).toBe('allow');
+    expect(post('#general')).toBe('ask');
+  });
 });

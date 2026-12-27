@@ -1,7 +1,7 @@
 import type { ArtifactType } from '@prisma/client';
 import { promptChangeFailures } from '../services/routine-test-cases.js';
 import type { AgentMode, LLMMessage } from '@hearth/shared';
-import type { AgentPlan, AgentPlanStep, AgentTool, ToolResult } from './types.js';
+import type { AgentContext, AgentPlan, AgentPlanStep, AgentTool, ToolResult } from './types.js';
 import { sandboxManager } from '../sandbox/sandbox-manager.js';
 import { mcpGateway } from '../mcp/gateway.js';
 import { listUsableConnectedIntegrationIds } from '../services/integration-service.js';
@@ -1441,13 +1441,28 @@ export async function createToolRouter(ctx: ToolRouterContext): Promise<Map<stri
       },
       required: ['task'],
     },
-    handler: async (input) => {
+    handler: async (input, run) => {
       const { buildAgentContext } = await import('./context-builder.js');
       const { agentLoop } = await import('./agent-runtime.js');
 
       const task = input.task as string;
       const extraContext = input.context as string | undefined;
       const subContext = await buildAgentContext(ctx.userId, ctx.sessionId, task);
+      // A sub-agent must not be a way around its parent's permissions. Nobody
+      // sees its prompts, so its asks are always queued.
+      if (run?.permissionsEnabled) {
+        const { queueActionsFor } = await import('../services/tool-action-service.js');
+        subContext.permissionsEnabled = true;
+        subContext.permissionTimeoutMs = run.permissionTimeoutMs;
+        subContext.queueToolAction =
+          run.queueToolAction ??
+          queueActionsFor({
+            orgId: ctx.orgId,
+            userId: ctx.userId,
+            source: 'chat',
+            sessionId: ctx.sessionId,
+          });
+      }
 
       // Run sub-agent with focused prompt
       const messages: LLMMessage[] = [
@@ -1890,6 +1905,7 @@ export async function createToolRouter(ctx: ToolRouterContext): Promise<Map<stri
           name: mcpTool.name,
           description: mcpTool.description,
           inputSchema: mcpTool.inputSchema,
+          integrationId,
           handler: async (input) => {
             const result = await mcpGateway.executeTool(integrationId, mcpTool.name, input);
             return result;
@@ -1923,6 +1939,7 @@ export async function executeTool(
   tools: Map<string, AgentTool>,
   userId?: string,
   signal?: AbortSignal,
+  run?: AgentContext,
 ): Promise<ToolResult> {
   // Abort check: if the run was stopped/steered before this tool ran, don't
   // execute it (prevents an external side-effect after a stop).
@@ -1954,7 +1971,7 @@ export async function executeTool(
   }
 
   try {
-    let result = await tool.handler(input);
+    let result = await tool.handler(input, run);
 
     // Truncate oversized results to prevent context window bloat
     const serialized = JSON.stringify(result.output);

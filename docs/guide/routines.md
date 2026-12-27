@@ -44,6 +44,8 @@ Routine state lets Hearth compare new runs against previous runs. Use it for del
 
 Approval gates pause a routine before an external action or sensitive delivery step. Use them for workflows that send messages, create tickets, update records, or publish reports.
 
+A gate holds the routine's finished output. It does not stop the tools the routine uses while it runs. Those are covered by tool permissions: see [Approvals](/guide/approvals).
+
 ## History and Owners
 
 Hearth keeps every version of a routine's definition: its name, prompt, schedule, delivery and parameters. Turning a routine on or off, and its run state, are not versions. An owner can restore an earlier version; Hearth saves the restore as a new version, so nothing is lost.

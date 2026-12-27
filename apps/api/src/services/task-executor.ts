@@ -5,6 +5,7 @@ import { logger } from '../lib/logger.js';
 import { prisma } from '../lib/prisma.js';
 import * as taskService from './task-service.js';
 import { buildAgentContext } from '../agent/context-builder.js';
+import { gateUnattendedRun } from './tool-action-service.js';
 import { agentLoop } from '../agent/agent-runtime.js';
 import { emitToTask } from '../ws/socket-manager.js';
 import { enqueueSkillProposal } from '../jobs/skill-proposal-job.js';
@@ -53,6 +54,7 @@ export function createTaskExecutionWorker() {
         const context = await buildAgentContext(userId, taskId);
         context.signalSource = 'task';
         context.taskId = taskId;
+        await gateUnattendedRun(context, { source: 'task', taskId });
 
         // Create the initial execution step
         const step = await taskService.addExecutionStep(taskId, {

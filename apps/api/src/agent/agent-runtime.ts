@@ -292,10 +292,36 @@ async function* agentLoopInner(
       let decision: PermissionDecisionResult = evaluateToolCall({
         toolName: toolCall.name,
         input: toolCall.input,
+        external: toolMap.get(toolCall.name)?.integrationId !== undefined,
         userRules: policyRules.userRules,
         agentRules: policyRules.agentRules,
         orgRules: policyRules.orgRules,
       });
+
+      if (decision.level === 'ask' && context.queueToolAction) {
+        // Nobody is watching: store the call for a person, and move on.
+        const actionId = await context.queueToolAction({
+          toolName: toolCall.name,
+          input: toolCall.input,
+          integrationId: toolMap.get(toolCall.name)?.integrationId,
+        });
+        void auditPermissionDecision(context, toolCall.name, 'ask', 'queued');
+        blockedResults.push({
+          toolCall,
+          result: {
+            output: {
+              status: 'waiting_for_approval',
+              actionId,
+              message:
+                'NOT done yet. This action is saved and runs only if a person approves it. ' +
+                'Do not call it again. Continue with the rest of the work, and say in your ' +
+                'result that this action is waiting for approval.',
+            },
+          },
+          durationMs: 0,
+        });
+        continue;
+      }
 
       if (decision.level === 'ask') {
         // Emit the request and park until the client answers / timeout / abort.
@@ -356,7 +382,7 @@ async function* agentLoopInner(
     const ranResults = await Promise.all(
       toRun.map(async (toolCall) => {
         const startTime = Date.now();
-        const result = await executeTool(toolCall.name, toolCall.input, toolMap, context.userId, signal);
+        const result = await executeTool(toolCall.name, toolCall.input, toolMap, context.userId, signal, context);
         const durationMs = Date.now() - startTime;
         tracker?.observe(toolCall.name, toolCall.input, result.output, result.error);
         return { toolCall, result, durationMs };

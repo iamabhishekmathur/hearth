@@ -55,6 +55,7 @@ export function Sidebar({ user, currentRoute, onNavigate, onLogout }: SidebarPro
       <div className="mt-auto mb-4 flex flex-col items-center gap-1">
         <HRailItem icon="activity" label="Activity" active={active('/activity')} dot onClick={() => onNavigate('/activity')} />
         <HRailItem icon="decisions" label="Decisions" active={active('/decisions')} onClick={() => onNavigate('/decisions')} />
+        <HRailItem icon="check" label="Approvals" active={active('/approvals')} onClick={() => onNavigate('/approvals')} />
         {reviewEnabled && (
           <HRailItem icon="review" label="Review" active={active('/review')} onClick={() => onNavigate('/review')} />
         )}

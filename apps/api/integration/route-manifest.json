@@ -1,5 +1,5 @@
 {
-  "generatedRoutes": 253,
+  "generatedRoutes": 255,
   "routes": [
     {
       "method": "GET",
@@ -364,6 +364,20 @@
     {
       "method": "POST",
       "path": "/api/v1/approvals/:id/resolve",
+      "guards": [
+        "requireAuth"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/approvals/actions",
+      "guards": [
+        "requireAuth"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/approvals/actions/:id/resolve",
       "guards": [
         "requireAuth"
       ]

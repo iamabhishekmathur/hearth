@@ -309,6 +309,23 @@ export interface ApprovalRequest {
   resolvedAt: string | null;
 }
 
+/** A tool call an unattended run wanted to make, waiting for a person. */
+export interface ToolActionRequest {
+  id: string;
+  source: 'routine' | 'task' | 'chat' | 'other';
+  /** Name of the routine or task that asked, when it still exists. */
+  sourceName: string | null;
+  toolName: string;
+  /** Provider of the integration it goes to (e.g. "slack"), if any. */
+  provider: string | null;
+  /** Exactly what will be sent. */
+  input: Record<string, unknown>;
+  status: 'pending' | 'executing' | 'done' | 'failed' | 'rejected';
+  error: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
 // Feature 6: Delivery Rules
 export interface DeliveryCondition {
   type: 'always' | 'contains' | 'not_contains' | 'agent_tag';

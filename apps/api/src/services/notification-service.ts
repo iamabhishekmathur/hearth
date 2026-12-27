@@ -11,6 +11,7 @@ export type NotificationType =
   | 'reaction_on_your_message'
   | 'task_assigned'
   | 'routine_result'
+  | 'action_approval'
   | 'digest';
 
 export interface NotifyInput {

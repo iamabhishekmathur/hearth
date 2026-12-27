@@ -28,6 +28,7 @@ export type AuditAction =
   | 'pattern_extracted'
   | 'principle_proposed'
   | 'tool_permission_decision'
+  | 'tool_action_resolved'
   | 'knowledge_rollback'
   | 'knowledge_owner_change'
   | 'knowledge_proposal_approved'
@@ -48,7 +49,8 @@ export type AuditEntityType =
   | 'user'
   | 'governance_policy'
   | 'governance_violation'
-  | 'decision';
+  | 'decision'
+  | 'tool_action_request';
 
 interface AuditLogInput {
   orgId: string;
