@@ -4,6 +4,7 @@ import type { AgentMode, LLMMessage } from '@hearth/shared';
 import type { AgentPlan, AgentPlanStep, AgentTool, ToolResult } from './types.js';
 import { sandboxManager } from '../sandbox/sandbox-manager.js';
 import { mcpGateway } from '../mcp/gateway.js';
+import { listUsableConnectedIntegrationIds } from '../services/integration-service.js';
 import { createMemory, searchMemory } from '../services/memory-service.js';
 import { createRoutine as createRoutineRecord, updateRoutine as updateRoutineRecord } from '../services/routine-service.js';
 import { generateEmbedding } from '../services/embedding-service.js';
@@ -1879,7 +1880,8 @@ export async function createToolRouter(ctx: ToolRouterContext): Promise<Map<stri
   }
 
   // ── MCP integration tools ──
-  const connectedIds = mcpGateway.getConnectedIntegrations();
+  // Only this person's: the gateway holds every org's connections.
+  const connectedIds = await listUsableConnectedIntegrationIds(ctx);
   for (const integrationId of connectedIds) {
     try {
       const mcpTools = await mcpGateway.listTools(integrationId);

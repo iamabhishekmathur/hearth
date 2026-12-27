@@ -1136,10 +1136,13 @@ router.get('/users/search', requireAuth, async (req, res, next) => {
 /**
  * GET /integrations/active — list connected integration IDs
  */
-router.get('/integrations/active', requireAuth, async (_req, res, next) => {
+router.get('/integrations/active', requireAuth, async (req, res, next) => {
   try {
-    const { mcpGateway } = await import('../mcp/gateway.js');
-    const integrations = mcpGateway.getConnectedIntegrations();
+    const { listUsableConnectedIntegrationIds } = await import('../services/integration-service.js');
+    const integrations = await listUsableConnectedIntegrationIds({
+      userId: req.user!.id,
+      orgId: req.user!.orgId ?? '',
+    });
     res.json({ data: integrations });
   } catch (err) {
     next(err);

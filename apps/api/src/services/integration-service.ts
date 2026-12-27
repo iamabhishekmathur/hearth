@@ -293,3 +293,30 @@ export function decryptIntegrationCredentials(config: Record<string, unknown>): 
   }
   return JSON.parse(decrypt(encrypted)) as Record<string, string>;
 }
+
+/**
+ * Of the integrations connected in this process, the ones a person's agent may
+ * use: their org's shared integrations plus their own personal ones.
+ *
+ * The MCP gateway is one per process and holds EVERY org's connections, so its
+ * list must never reach an agent or a response unfiltered. Shared integrations
+ * come first, so when a personal one offers the same tool name it wins.
+ */
+export async function listUsableConnectedIntegrationIds(user: {
+  userId: string;
+  orgId: string;
+}): Promise<string[]> {
+  const connected = mcpGateway.getConnectedIntegrations();
+  if (connected.length === 0 || !user.orgId) return [];
+  const rows = await prisma.integration.findMany({
+    where: {
+      id: { in: connected },
+      orgId: user.orgId,
+      enabled: true,
+      OR: [{ userId: null }, { userId: user.userId }],
+    },
+    select: { id: true, userId: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  return [...rows.filter((r) => !r.userId), ...rows.filter((r) => r.userId)].map((r) => r.id);
+}
