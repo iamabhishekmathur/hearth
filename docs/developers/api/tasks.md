@@ -529,6 +529,27 @@ Trigger vision analysis for an image context item.
 
 ---
 
+### Triage
+
+#### POST /api/v1/tasks/triage
+
+Decide several of the caller's proposed tasks at once.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `ids` | string[] | Yes | 1 to 100 task IDs |
+| `action` | string | Yes | `"accept"` (to backlog), `"dismiss"` (to archived), `"undo_accept"` or `"undo_dismiss"` |
+
+**Response:** `200 OK` with the IDs that changed. Tasks that belong to someone else, or that are no longer in the expected status, are left alone.
+
+```json
+{
+  "data": { "ids": ["task_1", "task_2"] }
+}
+```
+
+---
+
 ### Intake
 
 #### POST /api/v1/intake/dismiss/:taskId

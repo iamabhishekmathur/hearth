@@ -176,7 +176,7 @@ describe('task-detector → graph edge landing', () => {
     it('returns created=true with the new task id', async () => {
       mockActionable();
       const result = await detectAndCreateTask(slackMessage());
-      expect(result).toEqual({ created: true, taskId: 't_new' });
+      expect(result).toEqual({ created: true, outcome: 'task_created', taskId: 't_new' });
     });
   });
 

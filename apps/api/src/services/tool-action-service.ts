@@ -15,13 +15,14 @@
  *     the meantime does not run.
  *   - Requests expire: a week-old email should not go out by accident.
  *
- * Only used when the org's `permissions` feature flag is on.
+ * Used when the org's `permissions` or `proactivity` feature flag is on.
  */
 import type { Prisma } from '@prisma/client';
 import type { ToolActionRequest } from '@hearth/shared';
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { isFeatureEnabled } from '../lib/feature-flags.js';
+import { isBulkApprovable } from '../agent/tool-verbs.js';
 import { evaluateToolCall, loadPolicyRules } from '../agent/permission-policy.js';
 import type { AgentContext, ToolResult } from '../agent/types.js';
 import { mcpGateway } from '../mcp/gateway.js';
@@ -49,7 +50,13 @@ export async function gateUnattendedRun(context: AgentContext, origin: RunOrigin
     where: { id: context.orgId },
     select: { settings: true },
   });
-  if (!isFeatureEnabled(org?.settings, 'permissions')) return;
+  // Proactive help never runs without approvals, whatever the `permissions` flag says.
+  if (
+    !isFeatureEnabled(org?.settings, 'permissions') &&
+    !isFeatureEnabled(org?.settings, 'proactivity')
+  ) {
+    return;
+  }
   context.permissionsEnabled = true;
   context.queueToolAction = queueActionsFor({
     ...origin,
@@ -145,6 +152,7 @@ function serialize(row: Row, provider: string | null): ToolActionRequest {
     input: row.input as Record<string, unknown>,
     status: row.status as ToolActionRequest['status'],
     error: row.error,
+    bulkApprovable: isBulkApprovable(row.toolName),
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.expiresAt.toISOString(),
   };
@@ -175,6 +183,7 @@ export async function listPendingToolActions(reviewer: Reviewer): Promise<ToolAc
 export type ResolveResult =
   | { status: 'not_found' }
   | { status: 'not_pending' }
+  | { status: 'needs_individual' }
   | { status: 'ok'; action: ToolActionRequest };
 
 export async function resolveToolAction(
@@ -182,11 +191,16 @@ export async function resolveToolAction(
   reviewer: Reviewer,
   decision: 'approved' | 'rejected',
   comment?: string,
+  /** The person decided this together with others, so it gets the stricter rule. */
+  bulk = false,
 ): Promise<ResolveResult> {
   const row = await prisma.toolActionRequest.findFirst({
     where: { id, ...reviewableBy(reviewer) },
   });
   if (!row) return { status: 'not_found' };
+  if (bulk && decision === 'approved' && !isBulkApprovable(row.toolName)) {
+    return { status: 'needs_individual' };
+  }
 
   // Claim it. Of two reviewers, or a double click, only one gets past here.
   const claimed = await prisma.toolActionRequest.updateMany({
@@ -221,7 +235,7 @@ export async function resolveToolAction(
     action: 'tool_action_resolved',
     entityType: 'tool_action_request',
     entityId: id,
-    details: { tool: row.toolName, decision, onBehalfOf: row.userId, result: updated.status },
+    details: { tool: row.toolName, decision, bulk, onBehalfOf: row.userId, result: updated.status },
   });
   return { status: 'ok', action: (await serializeAll([updated]))[0] };
 }

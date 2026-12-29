@@ -14,11 +14,13 @@ import { api } from '@/lib/api-client';
 import { ChatGPTPlanSettings } from '@/components/settings/chatgpt-plan-settings';
 import { HButton, HCard, HEyebrow } from '@/components/ui/primitives';
 import { InviteTeammates } from '@/components/invitations/invite-teammates';
+import { ProactivitySettings } from '@/components/settings/proactivity-settings';
+import { ProactivityConfig } from '@/components/admin/proactivity-config';
 import { NotificationSettings } from '@/components/settings/notification-settings';
 
-type Tab = 'profile' | 'identity' | 'ai-plan' | 'invite' | 'users' | 'teams' | 'integrations' | 'llm' | 'compliance' | 'analytics' | 'skills' | 'governance' | 'cognitive' | 'decisions';
+type Tab = 'profile' | 'identity' | 'ai-plan' | 'invite' | 'users' | 'teams' | 'integrations' | 'llm' | 'compliance' | 'analytics' | 'skills' | 'governance' | 'cognitive' | 'decisions' | 'proactivity';
 
-const VALID_TABS = new Set<Tab>(['profile', 'identity', 'ai-plan', 'invite', 'users', 'teams', 'integrations', 'llm', 'compliance', 'analytics', 'skills', 'governance', 'cognitive', 'decisions']);
+const VALID_TABS = new Set<Tab>(['profile', 'identity', 'ai-plan', 'invite', 'users', 'teams', 'integrations', 'llm', 'compliance', 'analytics', 'skills', 'governance', 'cognitive', 'decisions', 'proactivity']);
 
 const ALL_USER_TABS: { value: Tab; label: string }[] = [
   { value: 'profile', label: 'Profile' },
@@ -39,6 +41,7 @@ const ADMIN_TABS: { value: Tab; label: string }[] = [
   { value: 'governance', label: 'Governance' },
   { value: 'cognitive', label: 'Digital Co-Worker' },
   { value: 'decisions', label: 'Decision Graph' },
+  { value: 'proactivity', label: 'Proactive help' },
 ];
 
 function IdentityEditor() {
@@ -228,7 +231,7 @@ export function SettingsPage({ initialTab }: SettingsPageProps) {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-hearth-border px-6">
+      <div className="flex shrink-0 overflow-x-auto border-b border-hearth-border px-6">
         {tabs.map((tab) => (
           <button
             key={tab.value}
@@ -268,6 +271,7 @@ export function SettingsPage({ initialTab }: SettingsPageProps) {
                 </div>
               </div>
             </HCard>
+            <ProactivitySettings />
             <NotificationSettings isAdmin={isAdmin} />
             <CognitiveOptOut />
           </div>
@@ -347,6 +351,12 @@ export function SettingsPage({ initialTab }: SettingsPageProps) {
         {activeTab === 'cognitive' && isAdmin && (
           <HCard padding="p-6">
             <CognitiveConfig />
+          </HCard>
+        )}
+
+        {activeTab === 'proactivity' && isAdmin && (
+          <HCard padding="p-6">
+            <ProactivityConfig />
           </HCard>
         )}
 

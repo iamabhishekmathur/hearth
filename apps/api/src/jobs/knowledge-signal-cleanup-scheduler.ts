@@ -2,11 +2,12 @@ import { Queue, Worker } from 'bullmq';
 import { env } from '../config.js';
 import { logger } from '../lib/logger.js';
 import { cleanupOldSignals, SIGNAL_RETENTION_DAYS } from '../services/knowledge-signals.js';
+import { cleanupOldEvents } from '../services/proactivity-service.js';
 import { withJobContext } from '../lib/job-context.js';
 
 /**
  * Knowledge loop, Phase 1: removes gap signals older than the retention window
- * (90 days) once a day.
+ * (90 days) once a day. Also trims the proactive help log (30 days).
  */
 const QUEUE_NAME = 'knowledge-signal-cleanup';
 const connection = { url: env.REDIS_URL };
@@ -23,6 +24,7 @@ export function createKnowledgeSignalCleanupWorker() {
   const worker = new Worker(
     QUEUE_NAME,
     withJobContext(async () => {
+      await cleanupOldEvents();
       const removed = await cleanupOldSignals();
       logger.info(
         { removed, retentionDays: SIGNAL_RETENTION_DAYS },

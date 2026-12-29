@@ -100,6 +100,11 @@ export interface OrgFeatureFlags {
    * inbox. Off by default.
    */
   knowledgeLoop?: boolean;
+  /**
+   * Proactive help. An admin turns it on here, then each person turns it on for
+   * themselves. Tool calls of unattended runs always need approval while it is on.
+   */
+  proactivity?: boolean;
 }
 
 export type OrgFeatureFlag = keyof OrgFeatureFlags;

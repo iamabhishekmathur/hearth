@@ -20,7 +20,9 @@ export function verifySlackSignature(
   const mySignature =
     'v0=' + crypto.createHmac('sha256', signingSecret).update(sigBasestring).digest('hex');
 
-  return crypto.timingSafeEqual(Buffer.from(mySignature), Buffer.from(signature));
+  const expected = Buffer.from(mySignature);
+  const received = Buffer.from(signature);
+  return expected.length === received.length && crypto.timingSafeEqual(expected, received);
 }
 
 /**
@@ -52,6 +54,52 @@ export async function postMessage(
   }
 
   return data;
+}
+
+async function slackGet(
+  botToken: string,
+  method: string,
+  params: Record<string, string>,
+): Promise<Record<string, unknown>> {
+  const res = await fetch(`https://slack.com/api/${method}?${new URLSearchParams(params)}`, {
+    headers: { Authorization: `Bearer ${botToken}` },
+  });
+  const data = (await res.json()) as Record<string, unknown>;
+  if (!data.ok) throw new Error(`Slack API error: ${data.error}`);
+  return data;
+}
+
+/** Whether a Slack user is in a channel. Reads every page, so "no" is certain. */
+export async function isChannelMember(
+  botToken: string,
+  channel: string,
+  slackUserId: string,
+): Promise<boolean> {
+  let cursor = '';
+  do {
+    const data = await slackGet(botToken, 'conversations.members', {
+      channel,
+      limit: '1000',
+      ...(cursor && { cursor }),
+    });
+    if (((data.members as string[] | undefined) ?? []).includes(slackUserId)) return true;
+    cursor = (data.response_metadata as { next_cursor?: string } | undefined)?.next_cursor ?? '';
+  } while (cursor);
+  return false;
+}
+
+/** The confirmed email of a person in the workspace; null for bots and removed users. */
+export async function getUserEmail(botToken: string, slackUserId: string): Promise<string | null> {
+  const user = (await slackGet(botToken, 'users.info', { user: slackUserId })).user as
+    | {
+        is_bot?: boolean;
+        deleted?: boolean;
+        is_email_confirmed?: boolean;
+        profile?: { email?: string };
+      }
+    | undefined;
+  if (!user || user.is_bot || user.deleted || user.is_email_confirmed === false) return null;
+  return user.profile?.email ?? null;
 }
 
 /**

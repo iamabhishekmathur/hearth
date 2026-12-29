@@ -35,11 +35,12 @@ export function useApprovals() {
   }, [refresh]);
 
   const resolveAction = useCallback(
-    async (id: string, decision: Decision, comment?: string) =>
+    async (id: string, decision: Decision, comment?: string, bulk?: boolean) =>
       (
         await api.post<{ data: ToolActionRequest }>(`/approvals/actions/${id}/resolve`, {
           decision,
           comment,
+          ...(bulk && { bulk }),
         })
       ).data,
     [],

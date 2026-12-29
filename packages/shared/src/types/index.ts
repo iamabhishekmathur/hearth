@@ -322,8 +322,57 @@ export interface ToolActionRequest {
   input: Record<string, unknown>;
   status: 'pending' | 'executing' | 'done' | 'failed' | 'rejected';
   error: string | null;
+  /** False for deletions, payments, access changes and unknown tools: one at a time. */
+  bulkApprovable: boolean;
   createdAt: string;
   expiresAt: string;
+}
+
+// Proactive help
+
+/** Sources Hearth can watch in the background. */
+export const PROACTIVE_SOURCES = ['slack'] as const;
+export type ProactiveSource = (typeof PROACTIVE_SOURCES)[number];
+
+/** What an admin chose for the organization. */
+export interface OrgProactivitySettings {
+  enabled: boolean;
+  sources: ProactiveSource[];
+  /** Teams that may use it; null means every team. */
+  teamIds: string[] | null;
+}
+
+/** Why a background check ended the way it did. */
+export type ProactiveOutcome =
+  | 'task_created'
+  | 'not_actionable'
+  | 'duplicate'
+  | 'no_access'
+  | 'owner_off'
+  | 'no_owner'
+  | 'failed';
+
+export interface OrgProactivityOverview extends OrgProactivitySettings {
+  people: { enabled: number; eligible: number };
+  /** Background checks in the last 7 days, by outcome. Counts only. */
+  recent: Partial<Record<ProactiveOutcome, number>>;
+}
+
+/** One person's view of it. */
+export interface UserProactivityStatus {
+  /** The admin turned it on and this person's team may use it. */
+  available: boolean;
+  enabled: boolean;
+  sources: ProactiveSource[];
+}
+
+/** One background check made for a person. Never holds the message itself. */
+export interface ProactiveEvent {
+  id: string;
+  source: ProactiveSource;
+  outcome: ProactiveOutcome;
+  task: { id: string; title: string } | null;
+  createdAt: string;
 }
 
 // Feature 6: Delivery Rules

@@ -3,6 +3,7 @@ import { env } from '../config.js';
 import { logger } from '../lib/logger.js';
 import { prisma } from '../lib/prisma.js';
 import { detectAndCreateTask } from '../services/task-detector.js';
+import { processSlackMessage, type SlackMessage } from '../services/slack-intake.js';
 import { synthesizeForUser } from '../services/synthesis-service.js';
 import { mcpGateway } from '../mcp/gateway.js';
 import { capture } from '../lib/analytics.js';
@@ -24,15 +25,11 @@ export const workIntakeQueue = new Queue(QUEUE_NAME, {
 
 interface IntakeJobData {
   type: 'poll_email' | 'slack_message' | 'connect_backfill';
+  /** Empty for slack_message: finding the person is part of the job. */
   userId: string;
   /** For connect_backfill: which freshly-connected integration to pull from. */
   integrationId?: string;
-  message?: {
-    text: string;
-    from: string;
-    messageId: string;
-    channel?: string;
-  };
+  slack?: SlackMessage;
 }
 
 /**
@@ -127,7 +124,13 @@ export function createWorkIntakeWorker() {
   const worker = new Worker(
     QUEUE_NAME,
     withJobContext(async (job: Job<IntakeJobData>) => {
-      const { type, userId, message, integrationId } = job.data;
+      const { type, userId, integrationId, slack } = job.data;
+
+      if (type === 'slack_message') {
+        if (!slack) return { skipped: true };
+        const lastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+        return { outcome: await processSlackMessage(slack, lastAttempt) };
+      }
 
       // Resolve orgId from the user's team. Skip job if user has no org.
       const user = await prisma.user.findUnique({
@@ -181,22 +184,6 @@ export function createWorkIntakeWorker() {
           }
 
           return { synthesis, backfill };
-        }
-
-        case 'slack_message': {
-          if (!message) return { skipped: true };
-
-          const result = await detectAndCreateTask({
-            source: 'slack',
-            text: message.text,
-            from: message.from,
-            messageId: message.messageId,
-            channel: message.channel,
-            userId,
-            orgId,
-          });
-
-          return result;
         }
 
         case 'poll_email': {
@@ -338,16 +325,18 @@ export async function enqueueConnectBackfill(userId: string, integrationId: stri
 }
 
 /**
- * Enqueue a Slack message for work intake processing.
+ * Enqueue one Slack message, once, however many people are in the org.
+ * The job holds the text, so nothing is kept in Redis after it ends.
  */
-export async function enqueueSlackMessage(
-  userId: string,
-  message: { text: string; from: string; messageId: string; channel?: string },
-) {
+export async function enqueueSlackMessage(slack: SlackMessage): Promise<void> {
   await workIntakeQueue.add(
     'slack-intake',
-    { type: 'slack_message' as const, userId, message },
-    { jobId: `slack-intake-${message.messageId}` },
+    { type: 'slack_message' as const, userId: '', slack },
+    {
+      jobId: `slack-intake-${slack.integrationId}-${slack.channel}-${slack.ts}`,
+      removeOnComplete: true,
+      removeOnFail: true,
+    },
   );
 }
 

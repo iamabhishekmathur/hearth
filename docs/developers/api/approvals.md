@@ -29,6 +29,7 @@ List pending, unexpired actions the caller may decide: those acting for the call
       "input": { "to": "customer@example.com", "subject": "Renewal", "body": "Hello" },
       "status": "pending",
       "error": null,
+      "bulkApprovable": true,
       "createdAt": "2026-12-27T09:00:00.000Z",
       "expiresAt": "2027-01-03T09:00:00.000Z"
     }
@@ -44,6 +45,7 @@ List pending, unexpired actions the caller may decide: those acting for the call
 |-------|------|----------|-------------|
 | `decision` | string | Yes | `"approved"` or `"rejected"` |
 | `comment` | string | No | Up to 1,000 characters |
+| `bulk` | boolean | No | `true` when the person decided several at once. Recorded in the audit log. |
 
 **Response:** `200 OK` with the action. After an approval its `status` is `"done"`, or `"failed"` with `error` set.
 
@@ -52,6 +54,7 @@ List pending, unexpired actions the caller may decide: those acting for the call
 | `400` | `decision` is missing or invalid |
 | `404` | No such action, or the caller may not decide it |
 | `409` | Already decided, or expired |
+| `422` | `bulk` approval of an action that must be approved on its own (`bulkApprovable` is `false`) |
 
 ---
 

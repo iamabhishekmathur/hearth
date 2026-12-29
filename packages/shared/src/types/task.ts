@@ -153,6 +153,10 @@ export interface CreateReviewRequest {
  * - backlog → planning: triggers the planning agent
  * - planning → executing: auto-advanced by the planner when subtasks are generated
  */
+/** Decisions on several proposed tasks at once, and their undo. */
+export const TASK_TRIAGE_ACTIONS = ['accept', 'dismiss', 'undo_accept', 'undo_dismiss'] as const;
+export type TaskTriageAction = (typeof TASK_TRIAGE_ACTIONS)[number];
+
 export const VALID_STATUS_TRANSITIONS: Record<TaskStatus, TaskStatus[]> = {
   auto_detected: ['backlog', 'archived'],
   backlog: ['planning', 'archived'],

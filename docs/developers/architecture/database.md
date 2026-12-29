@@ -484,6 +484,19 @@ ToolActionRequest
 
 A tool call an unattended run wanted to make. It is stored, not executed. Approval moves it from `pending` to `executing` in one statement and then runs it, so it runs at most once. A row left in `executing` means the process stopped during the call; it is not retried, because the call may already have taken effect. RLS-isolated by `org_id`.
 
+### Proactive Events
+
+```
+ProactiveEvent
+  ├── org_id, user_id (nullable: the person it was checked for)
+  ├── source ("slack"), event_key (unique per org: one event is handled once)
+  ├── outcome (task_created | not_actionable | duplicate | no_access | owner_off | no_owner | failed)
+  ├── task_id (nullable)
+  └── created_at
+```
+
+The log of background checks for proactive help. It never holds the message. Rows are removed after 30 days. RLS-isolated by `org_id`.
+
 ### User LLM Credentials
 
 ```

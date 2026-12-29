@@ -29,6 +29,7 @@ export type AuditAction =
   | 'principle_proposed'
   | 'tool_permission_decision'
   | 'tool_action_resolved'
+  | 'proactivity_settings_changed'
   | 'knowledge_rollback'
   | 'knowledge_owner_change'
   | 'knowledge_proposal_approved'

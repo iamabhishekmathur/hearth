@@ -1003,6 +1003,38 @@ Scrubbing statistics for the last 30 days.
 
 ---
 
+### Proactive Help
+
+#### GET /api/v1/admin/proactivity
+
+The organization's settings, how many people turned it on, and the outcome of checks in the last 7 days.
+
+```json
+{
+  "data": {
+    "enabled": true,
+    "sources": ["slack"],
+    "teamIds": null,
+    "people": { "enabled": 12, "eligible": 40 },
+    "recent": { "task_created": 9, "not_actionable": 31, "owner_off": 4 }
+  }
+}
+```
+
+#### PUT /api/v1/admin/proactivity
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `enabled` | boolean | Yes | Offer proactive help in the organization |
+| `sources` | string[] | Yes | `"slack"` |
+| `teamIds` | string[] or null | Yes | Teams that may use it; `null` means all |
+
+**Response:** `200 OK` with the same body as `GET`.
+
+Each person's own switch is `GET` and `PUT /api/v1/proactivity` (`{ "enabled": true }`). It returns `409` while the organization does not offer it to them. `GET /api/v1/proactivity/events` lists what was checked for the caller.
+
+---
+
 ### Cognitive Profiles (Digital Co-Worker)
 
 #### GET /api/v1/admin/cognitive/settings

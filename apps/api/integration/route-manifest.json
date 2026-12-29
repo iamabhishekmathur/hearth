@@ -1,5 +1,5 @@
 {
-  "generatedRoutes": 255,
+  "generatedRoutes": 261,
   "routes": [
     {
       "method": "GET",
@@ -219,6 +219,16 @@
       "guards": [
         "requireAuth"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/proactivity/",
+      "guards": []
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/proactivity/",
+      "guards": []
     },
     {
       "method": "GET",
@@ -1126,6 +1136,29 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/proactivity/",
+      "guards": [
+        "requireAuth",
+        "requireOrg"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/proactivity/",
+      "guards": [
+        "requireAuth",
+        "requireOrg"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/proactivity/events",
+      "guards": [
+        "requireAuth"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/recommendations/skills",
       "guards": [
         "requireAuth"
@@ -1631,6 +1664,13 @@
     {
       "method": "POST",
       "path": "/api/v1/tasks/:id/subtasks",
+      "guards": [
+        "requireAuth"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/tasks/triage",
       "guards": [
         "requireAuth"
       ]

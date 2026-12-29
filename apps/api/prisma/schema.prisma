@@ -362,6 +362,7 @@ model Org {
   routineTestCases     RoutineTestCase[]
   routineDryRuns       RoutineDryRun[]
   toolActionRequests ToolActionRequest[]
+  proactiveEvents ProactiveEvent[]
 
   @@map("orgs")
 }
@@ -436,6 +437,7 @@ model User {
   invitationsSent     Invitation[]         @relation("InvitationInviter")
   invitationsAccepted Invitation[]         @relation("InvitationAcceptedUser")
   toolActionRequests ToolActionRequest[]
+  proactiveEvents ProactiveEvent[]
 
   @@map("users")
 }
@@ -673,6 +675,7 @@ model Task {
   sourceMessage  ChatMessage?        @relation("TaskFromMessage", fields: [sourceMessageId], references: [id])
   suggestion     TaskSuggestion?
   toolActionRequests ToolActionRequest[]
+  proactiveEvents ProactiveEvent[]
 
   @@index([orgId])
   @@index([sourceSessionId])
@@ -1371,6 +1374,31 @@ model ToolActionRequest {
   @@index([orgId, status])
   @@index([userId, status])
   @@map("tool_action_requests")
+}
+
+/// One background check of an outside event (a Slack message). Records what
+/// happened and why, never the content.
+model ProactiveEvent {
+  id        String   @id @default(uuid())
+  orgId     String   @map("org_id")
+  /// The person it was checked for; null when nobody was.
+  userId    String?  @map("user_id")
+  source    String
+  /// Identifies the outside event, so it is handled once.
+  eventKey  String   @map("event_key")
+  /// task_created | not_actionable | duplicate | no_access | owner_off | no_owner | failed
+  outcome   String
+  taskId    String?  @map("task_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  org  Org   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task Task? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@unique([orgId, eventKey])
+  @@index([orgId, createdAt])
+  @@index([userId, createdAt])
+  @@map("proactive_events")
 }
 
 // ──────────────────────────────────────────────

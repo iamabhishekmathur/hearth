@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import type { Task, TaskStatus } from '@hearth/shared';
 import { TaskCard } from './task-card';
+import { TriageBar } from './triage-bar';
 
 const STATUS_CONFIG: Record<TaskStatus, { label: string; color: string }> = {
   auto_detected: { label: 'Auto Detected', color: 'bg-amber-500' },
@@ -22,6 +24,8 @@ interface KanbanColumnProps {
     patch: { title?: string; description?: string; priority?: number },
   ) => Promise<void> | void;
   onTaskAddContext?: (id: string, note: string) => Promise<void> | void;
+  /** Set for proposed tasks: decide several at once. */
+  onTriage?: (ids: string[], action: 'accept' | 'dismiss') => Promise<void>;
 }
 
 export function KanbanColumn({
@@ -31,8 +35,20 @@ export function KanbanColumn({
   onDrop,
   onTaskUpdate,
   onTaskAddContext,
+  onTriage,
 }: KanbanColumnProps) {
   const config = STATUS_CONFIG[status];
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  // Only what is on screen counts, so a hidden or moved task is never decided.
+  const selected = tasks.filter((t) => picked.has(t.id)).map((t) => t.id);
+
+  function toggle(id: string) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
 
   function handleDragOver(e: React.DragEvent) {
     e.preventDefault();
@@ -66,6 +82,18 @@ export function KanbanColumn({
         <span className="ml-auto text-xs text-hearth-text-faint" aria-label={`${tasks.length} tasks`}>{tasks.length}</span>
       </div>
 
+      {onTriage && tasks.length > 0 && (
+        <TriageBar
+          total={tasks.length}
+          selected={selected.length}
+          onSelectAll={(all) => setPicked(new Set(all ? tasks.map((t) => t.id) : []))}
+          onDecide={async (action) => {
+            await onTriage(selected, action);
+            setPicked(new Set());
+          }}
+        />
+      )}
+
       {/* Cards */}
       <div className="flex-1 space-y-2 overflow-y-auto px-2 pb-2">
         {tasks.length === 0 ? (
@@ -80,6 +108,8 @@ export function KanbanColumn({
               onClick={() => onTaskClick(task)}
               onUpdate={onTaskUpdate}
               onAddContext={onTaskAddContext}
+              selected={picked.has(task.id)}
+              onSelect={onTriage ? toggle : undefined}
             />
           ))
         )}

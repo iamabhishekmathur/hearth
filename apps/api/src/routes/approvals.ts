@@ -11,6 +11,7 @@ const router: ReturnType<typeof Router> = Router();
 const resolveActionSchema = z.object({
   decision: z.enum(['approved', 'rejected']),
   comment: z.string().max(1000).optional(),
+  bulk: z.boolean().optional(),
 });
 
 /**
@@ -51,11 +52,14 @@ router.post('/actions/:id/resolve', requireAuth, async (req, res, next) => {
       req.user!,
       body.data.decision,
       body.data.comment,
+      body.data.bulk,
     );
     if (result.status === 'not_found') {
       res.status(404).json({ error: 'Action not found' });
     } else if (result.status === 'not_pending') {
       res.status(409).json({ error: 'This action was already decided or has expired' });
+    } else if (result.status === 'needs_individual') {
+      res.status(422).json({ error: 'This action must be approved on its own' });
     } else {
       res.json({ data: result.action });
     }

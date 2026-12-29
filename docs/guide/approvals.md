@@ -14,7 +14,7 @@ Applies to: Hearth Cloud and self-hosted Hearth.
 | **A routine's output** | The routine has an [approval gate](/guide/routines#approval-gates). Its output is held before delivery. |
 
 ::: info Actions are turned on per organization
-Actions appear only when the organization's `permissions` feature is on. It is off by default. When it is off, routines and tasks use their tools without asking.
+Actions appear only when the organization's `permissions` feature or [proactive help](/guide/proactive-help) is on. Both are off by default. When both are off, routines and tasks use their tools without asking.
 :::
 
 ## How an action works
@@ -27,6 +27,16 @@ Actions appear only when the organization's `permissions` feature is on. It is o
 An action expires after 7 days. If an admin blocks the tool or the integration is removed before you approve, the action does not run and the card says why.
 
 In chat you are there to answer, so Hearth asks in the conversation instead.
+
+## Decide many at once
+
+1. Filter by type if you want, then tick items or **Select all shown**.
+2. Select **Review selected**. Hearth lists every recipient and change in full.
+3. Approve or reject them all.
+
+Items run one after another. Each one succeeds or fails by itself, and **Stop** leaves the rest waiting. An item that arrives after you select is never included.
+
+Some actions have no checkbox and must be decided on their own: deletions, payments, access changes, running code, and any tool Hearth does not recognize.
 
 ## Which tools need permission
 
