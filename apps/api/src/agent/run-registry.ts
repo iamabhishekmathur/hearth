@@ -175,6 +175,7 @@ export type PermissionOutcome = ToolPermissionDecision | 'timeout';
 interface PendingPermission {
   callId: string;
   runId: string;
+  ownerUserId?: string;
   resolve: (outcome: PermissionOutcome) => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -197,6 +198,8 @@ export const DEFAULT_PERMISSION_TIMEOUT_MS = 5 * 60_000;
 export function awaitPermission(input: {
   callId: string;
   runId: string;
+  /** Whose permissions the run uses. Only they can answer `allow_always`. */
+  ownerUserId?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
 }): Promise<PermissionOutcome> {
@@ -238,6 +241,7 @@ export function awaitPermission(input: {
     pendingPermissions.set(callId, {
       callId,
       runId,
+      ownerUserId: input.ownerUserId,
       resolve: (outcome) => settle(outcome),
       timer,
     });
@@ -249,11 +253,19 @@ export function awaitPermission(input: {
  * `callId` existed and was resolved; false if none (run already ended/aborted,
  * or a duplicate/late response) — in which case this is a safe no-op (never
  * throws). This is what makes "response after run ended" harmless.
+ *
+ * In a shared session a contributor may answer for the owner, but may not change
+ * the owner's saved permissions: their `allow_always` counts as `allow_once`.
  */
-export function resolvePermission(callId: string, decision: ToolPermissionDecision): boolean {
+export function resolvePermission(
+  callId: string,
+  decision: ToolPermissionDecision,
+  respondedBy?: string,
+): boolean {
   const pending = pendingPermissions.get(callId);
   if (!pending) return false;
-  pending.resolve(decision);
+  const ownsRule = pending.ownerUserId === respondedBy;
+  pending.resolve(decision === 'allow_always' && !ownsRule ? 'allow_once' : decision);
   return true;
 }
 

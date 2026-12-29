@@ -296,6 +296,8 @@ async function* agentLoopInner(
         userRules: policyRules.userRules,
         agentRules: policyRules.agentRules,
         orgRules: policyRules.orgRules,
+        // "Allow always" is for chat. A run that queues its asks never uses it.
+        honorUserAllow: context.honorUserAllow === true && !context.queueToolAction,
       });
 
       if (decision.level === 'ask' && context.queueToolAction) {
@@ -329,6 +331,7 @@ async function* agentLoopInner(
         const outcome = await awaitPermission({
           callId: toolCall.id,
           runId: context.runId ?? context.sessionId,
+          ownerUserId: context.userId,
           timeoutMs: context.permissionTimeoutMs,
           signal,
         });
@@ -336,7 +339,7 @@ async function* agentLoopInner(
         const resolved: ToolPermissionLevel =
           outcome === 'allow_once' || outcome === 'allow_always' ? 'allow' : 'deny';
         if (outcome === 'allow_always') {
-          // Persist a user-scope allow rule so the next identical call auto-allows.
+          // Persist a user-scope allow rule so later chat calls to this tool auto-allow.
           await persistUserAllowRule({
             orgId: context.orgId,
             userId: context.userId,

@@ -53,6 +53,12 @@ export interface AgentContext {
     input: Record<string, unknown>;
     integrationId?: string;
   }) => Promise<string>;
+  /**
+   * The user is here, in their own interactive chat, so their saved "Allow
+   * always" rules answer an `ask`. Only the chat route sets it. Ignored when
+   * `queueToolAction` is set; a sub-agent does not inherit it.
+   */
+  honorUserAllow?: boolean;
   /** Override the ask timeout (ms). Defaults to run-registry's default. */
   permissionTimeoutMs?: number;
   // Knowledge loop, Phase 1: where this run's silent gap signals come from.

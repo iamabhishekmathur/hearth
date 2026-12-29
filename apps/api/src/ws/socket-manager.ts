@@ -288,7 +288,7 @@ export function setupSocketManager(
           return;
         }
         const { resolvePermission } = await import('../agent/run-registry.js');
-        resolvePermission(callId, decision);
+        resolvePermission(callId, decision, socket.userId);
       } catch (err) {
         logger.error({ err, sessionId, callId }, 'permission_response failed');
         socket.emit('error', { message: 'Failed to submit permission response' });

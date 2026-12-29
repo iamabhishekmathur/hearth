@@ -291,7 +291,7 @@ Reply to an interactive tool-permission prompt (per-tool permission policy). Whe
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `callId` | string | Yes | The tool call id from the `permission_request` event |
-| `decision` | string | Yes | One of `allow_once`, `allow_always`, `deny`. `allow_always` persists a user-scope allow rule so identical future calls auto-allow. |
+| `decision` | string | Yes | One of `allow_once`, `allow_always`, `deny`. `allow_always` also saves a user-scope allow rule, so later calls to the same tool, with any input, run without a prompt in that user's own chats. From anyone but the session owner it counts as `allow_once`. |
 
 **Response:** `202 Accepted` with `{ data: { resolved: boolean } }`. `resolved` is `false` (still 202, no error) when the run already finished or the `callId` is unknown — a safe no-op.
 

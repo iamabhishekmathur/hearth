@@ -464,7 +464,7 @@ ToolPermissionPolicy
   └── created_at
 ```
 
-Backs the interactive per-tool permission gate for chat agent runs (gated by the org `permissions` feature flag). Rules are evaluated first-match-wins in order `created_at ASC`, with scope precedence user → agent profile → org default, falling back to built-in Hearth defaults. Scope is encoded by which of `agent_profile_id` / `user_id` are set (both null = org default). In chat, asks are **ephemeral** (WebSocket + in-memory park). In runs nobody watches, they are stored in `tool_action_requests` (below). Both are distinct from the routine approval gates (`approval_requests`). RLS-isolated by `org_id`.
+Backs the interactive per-tool permission gate for chat agent runs (gated by the org `permissions` feature flag). Rules are evaluated first-match-wins in order `created_at ASC`, with scope precedence user → agent profile → org default, falling back to built-in Hearth defaults. A user rule can make a decision stricter. A user `allow` can also answer an overridable `ask`, but only in that user's own interactive chat; it never relaxes a `deny` or a rule with `user_scope_overridable = false`. Scope is encoded by which of `agent_profile_id` / `user_id` are set (both null = org default). In chat, asks are **ephemeral** (WebSocket + in-memory park). In runs nobody watches, they are stored in `tool_action_requests` (below). Both are distinct from the routine approval gates (`approval_requests`). RLS-isolated by `org_id`.
 
 ### Tool Action Requests
 

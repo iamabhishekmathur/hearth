@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { PermissionRule } from '@hearth/shared';
 import { evaluateToolCall, DEFAULT_PERMISSION_RULES } from './permission-policy.js';
+import { PLAN_PROFILE } from './agent-profiles.js';
 
 // W3 §5.1 cases 19, 20, 23, 24, 25 (the pure-evaluation subset). The parked
 // ask/resume + persistence paths are covered by permission-loop.test.ts.
@@ -150,4 +151,103 @@ describe('evaluateToolCall — rule matching', () => {
     expect(post('#standup')).toBe('allow');
     expect(post('#general')).toBe('ask');
   });
+});
+
+// The rule `persistUserAllowRule` writes when a person picks "Allow always".
+describe('evaluateToolCall — a person\'s own "Allow always"', () => {
+  const always = (toolPattern: string): PermissionRule[] => [{ toolPattern, level: 'allow' }];
+
+  it('turns an overridable ask into allow in interactive chat', () => {
+    const call = { toolName: 'slack_post_message', input: { channel: '#x' }, honorUserAllow: true };
+    expect(evaluateToolCall(call).level).toBe('ask');
+    const r = evaluateToolCall({ ...call, userRules: always('slack_post_message') });
+    expect(r.level).toBe('allow');
+    expect(r.matchedRule?.scope).toBe('user');
+  });
+
+  it('covers the implicit ask for an integration tool, and an org ask rule', () => {
+    const base = { input: {}, honorUserAllow: true };
+    expect(
+      evaluateToolCall({ ...base, toolName: 'gmail_send_email', external: true, userRules: always('gmail_send_email') })
+        .level,
+    ).toBe('allow');
+    expect(
+      evaluateToolCall({
+        ...base,
+        toolName: 'web_search',
+        orgRules: [{ toolPattern: 'web_search', level: 'ask' }],
+        userRules: always('web_search'),
+      }).level,
+    ).toBe('allow');
+  });
+
+  it('applies only to the tool it was given for', () => {
+    const r = evaluateToolCall({
+      toolName: 'send_email',
+      input: {},
+      honorUserAllow: true,
+      userRules: always('slack_post_message'),
+    });
+    expect(r.level).toBe('ask');
+  });
+
+  it('is ignored unless the caller says the run is interactive (fail-closed)', () => {
+    const call = { toolName: 'slack_post_message', input: {}, userRules: always('slack_post_message') };
+    expect(evaluateToolCall(call).level).toBe('ask');
+    expect(evaluateToolCall({ ...call, honorUserAllow: false }).level).toBe('ask');
+  });
+
+  it.each([true, false, undefined])('never relaxes an org deny (userScopeOverridable: %s)', (userScopeOverridable) => {
+    const r = evaluateToolCall({
+      toolName: 'send_email',
+      input: {},
+      honorUserAllow: true,
+      orgRules: [{ toolPattern: 'send_email', level: 'deny', userScopeOverridable }],
+      userRules: always('send_email'),
+    });
+    expect(r.level).toBe('deny');
+  });
+
+  it.each(['jira_issue_delete', 'integration_sync'])('never relaxes a built-in deny (%s)', (toolName) => {
+    const r = evaluateToolCall({ toolName, input: {}, honorUserAllow: true, userRules: always(toolName) });
+    expect(r).toMatchObject({ level: 'deny', nonOverridable: true });
+  });
+
+  it('never overrides an ask the org locked, even when an agent profile re-states it', () => {
+    const call = {
+      toolName: 'send_email',
+      input: {},
+      honorUserAllow: true,
+      orgRules: [{ toolPattern: 'send_email', level: 'ask' as const, userScopeOverridable: false }],
+      userRules: always('send_email'),
+    };
+    expect(evaluateToolCall(call).level).toBe('ask');
+    expect(evaluateToolCall({ ...call, agentRules: [{ toolPattern: 'send_email', level: 'ask' }] }).level).toBe('ask');
+  });
+
+  it('never overrides an agent-profile deny, or an ask the profile locked', () => {
+    const call = { toolName: 'send_email', input: {}, honorUserAllow: true, userRules: always('send_email') };
+    expect(evaluateToolCall({ ...call, agentRules: [{ toolPattern: '*', level: 'deny' }] }).level).toBe('deny');
+    expect(
+      evaluateToolCall({
+        ...call,
+        agentRules: [{ toolPattern: '*', level: 'ask', userScopeOverridable: false }],
+      }).level,
+    ).toBe('ask');
+  });
+
+  it.each(['slack_post_message', 'gmail_send_email', 'save_memory', 'delegate_task', 'mcp__x__create'])(
+    'plan mode stays read-only (%s)',
+    (toolName) => {
+      const r = evaluateToolCall({
+        toolName,
+        input: {},
+        external: true,
+        honorUserAllow: true,
+        agentRules: PLAN_PROFILE.rules,
+        userRules: always(toolName),
+      });
+      expect(r).toMatchObject({ level: 'deny', nonOverridable: true });
+    },
+  );
 });

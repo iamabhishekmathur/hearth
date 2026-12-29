@@ -1,5 +1,5 @@
 /**
- * Tool approvals for unattended runs.
+ * Tool approvals for unattended runs, and "Allow always" in chat.
  *
  * Real routine job, agent loop, policy, Express app and Postgres. Only the model
  * and the outside integration are faked.
@@ -11,6 +11,8 @@ const model = vi.hoisted(() => ({
   turns: [] as Array<Array<{ name: string; input: Record<string, unknown> }>>,
   /** What the model was sent on each turn. */
   seen: [] as unknown[],
+  /** Number in the id of the latest tool call. */
+  lastCall: 0,
 }));
 
 vi.mock('../src/llm/provider-registry.js', async (importOriginal) => {
@@ -22,7 +24,7 @@ vi.mock('../src/llm/provider-registry.js', async (importOriginal) => {
         model.seen.push(JSON.parse(JSON.stringify(params.messages)));
         const calls = model.turns.shift() ?? [];
         for (const c of calls) {
-          const id = `call_${Math.random()}`;
+          const id = `call_${++model.lastCall}`;
           yield { type: 'tool_call_start', id, tool: c.name };
           yield { type: 'tool_call_delta', id, input: JSON.stringify(c.input) };
           yield { type: 'tool_call_end', id };
@@ -54,6 +56,10 @@ import {
 } from './setup.js';
 import { mcpGateway } from '../src/mcp/gateway.js';
 import { processRoutineJob } from '../src/jobs/routine-scheduler.js';
+import { agentLoop } from '../src/agent/agent-runtime.js';
+import { buildAgentContext } from '../src/agent/context-builder.js';
+import { pendingPermissionCount } from '../src/agent/run-registry.js';
+import { gateUnattendedRun } from '../src/services/tool-action-service.js';
 import { runAsSystem } from '../src/lib/tenant-context.js';
 
 const EMAIL = { to: 'customer@example.com', subject: 'Renewal', body: 'Hello' };
@@ -177,6 +183,137 @@ describe('unattended runs', () => {
     await runRoutine([[{ name: 'delegate_task', input: { task: 'Send it' } }], ...sendEmail]);
     expect(sent).not.toHaveBeenCalled();
     expect((await theAction()).source).toBe('routine');
+  });
+});
+
+const allowAlways = (userId = fx.users.member.id) =>
+  prisma.toolPermissionPolicy.create({
+    data: {
+      orgId: fx.primary.orgId,
+      userId,
+      toolPattern: 'gmail_send_email',
+      level: 'allow',
+      createdBy: userId,
+    },
+  });
+
+describe('"Allow always" does not reach unattended runs', () => {
+  it('a routine still queues the call', async () => {
+    await allowAlways();
+    await runRoutine(sendEmail);
+    expect(sent).not.toHaveBeenCalled();
+    expect(await theAction()).toMatchObject({ status: 'pending', source: 'routine' });
+  });
+
+  it('a task still queues the call', async () => {
+    await allowAlways();
+    const context = await buildAgentContext(fx.users.member.id, 'task-session');
+    await gateUnattendedRun(context, { source: 'task' });
+    model.turns = [...sendEmail];
+    for await (const _ of agentLoop(context, [{ role: 'user', content: 'Send it' }]));
+    expect(sent).not.toHaveBeenCalled();
+    expect(await theAction()).toMatchObject({ status: 'pending', source: 'task' });
+  });
+
+  it('a sub-agent of a routine still queues the call', async () => {
+    await allowAlways();
+    await runRoutine([[{ name: 'delegate_task', input: { task: 'Send it' } }], ...sendEmail]);
+    expect(sent).not.toHaveBeenCalled();
+    expect((await theAction()).source).toBe('routine');
+  });
+});
+
+describe('"Allow always" in chat', () => {
+  let sessionId: string;
+
+  beforeEach(async () => {
+    process.env.HEARTH_DISABLE_AGENT_DISPATCH = 'false';
+    sessionId = (
+      await prisma.chatSession.create({
+        data: { userId: fx.users.member.id, orgId: fx.primary.orgId, title: 'Renewals' },
+      })
+    ).id;
+    await prisma.sessionCollaborator.create({
+      data: {
+        sessionId,
+        orgId: fx.primary.orgId,
+        userId: fx.users.lead.id,
+        role: 'contributor',
+        addedBy: fx.users.member.id,
+      },
+    });
+  });
+
+  afterEach(() => {
+    process.env.HEARTH_DISABLE_AGENT_DISPATCH = 'true';
+  });
+
+  type Agent = Awaited<ReturnType<typeof loginAgent>>;
+
+  /** Sends a message; answers the prompt if `answer` is given. Returns whether one appeared. */
+  async function chat(who: Agent, answer?: { by: Agent; decision: string }, turns = sendEmail) {
+    const repliesBefore = await prisma.chatMessage.count({ where: { sessionId, role: 'assistant' } });
+    model.turns = [...turns];
+    const res = await who.post(`/api/v1/chat/sessions/${sessionId}/messages`, { content: 'Send it' });
+    expect(res.status).toBe(202);
+    let prompted = false;
+    await vi.waitFor(
+      async () => {
+        if (!prompted && pendingPermissionCount() > 0) {
+          prompted = true;
+          const callId = `call_${model.lastCall}`;
+          const reply = await (answer?.by ?? who).post(
+            `/api/v1/chat/sessions/${sessionId}/permission`,
+            { callId, decision: answer?.decision ?? 'deny' },
+          );
+          expect(reply.body.data).toEqual({ resolved: true });
+        }
+        const replies = await prisma.chatMessage.count({ where: { sessionId, role: 'assistant' } });
+        expect(replies).toBe(repliesBefore + 1);
+      },
+      { timeout: 10_000, interval: 50 },
+    );
+    return prompted;
+  }
+
+  const savedRules = () => prisma.toolPermissionPolicy.count({ where: { level: 'allow' } });
+
+  it('asks once, then not again', async () => {
+    const member = await loginAgent('member');
+    expect(await chat(member, { by: member, decision: 'allow_always' })).toBe(true);
+    expect(await savedRules()).toBe(1);
+    expect(await chat(member)).toBe(false);
+    expect(sent).toHaveBeenCalledTimes(2);
+  });
+
+  it('"Allow once" asks again', async () => {
+    const member = await loginAgent('member');
+    expect(await chat(member, { by: member, decision: 'allow_once' })).toBe(true);
+    expect(await chat(member)).toBe(true);
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it('a contributor cannot save a rule for the session owner', async () => {
+    const [member, lead] = [await loginAgent('member'), await loginAgent('lead')];
+    expect(await chat(member, { by: lead, decision: 'allow_always' })).toBe(true);
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(await savedRules()).toBe(0);
+  });
+
+  it("a contributor's message does not use the owner's rule", async () => {
+    await allowAlways();
+    expect(await chat(await loginAgent('lead'))).toBe(true);
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('a sub-agent started from chat still queues the call', async () => {
+    await allowAlways();
+    await chat(await loginAgent('member'), undefined, [
+      [{ name: 'delegate_task', input: { task: 'Send it' } }],
+      ...sendEmail,
+    ]);
+    expect(sent).not.toHaveBeenCalled();
+    expect(await theAction()).toMatchObject({ status: 'pending', source: 'chat' });
   });
 });
 

@@ -26,7 +26,22 @@ Actions appear only when the organization's `permissions` feature or [proactive 
 
 An action expires after 7 days. If an admin blocks the tool or the integration is removed before you approve, the action does not run and the card says why.
 
+## In chat
+
 In chat you are there to answer, so Hearth asks in the conversation instead.
+
+| Choice | Effect |
+|---|---|
+| **Allow once** | Runs this call. Hearth asks again next time. |
+| **Allow always** | Runs this call. Hearth stops asking you about this tool in your own chats, whatever the tool is asked to do. |
+| **Deny** | Does not run it. |
+
+**Allow always** has limits:
+
+- It does not apply to routines, tasks or sub-agents. Their actions still wait on this page.
+- It does not unblock a tool that is blocked, and plan mode stays read-only.
+- If an admin has locked a tool to always ask, Hearth keeps asking.
+- In a shared session, only the session's owner can save it, and it applies only to messages the owner sends. From anyone else, **Allow always** counts as **Allow once**.
 
 ## Decide many at once
 

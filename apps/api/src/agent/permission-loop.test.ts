@@ -44,7 +44,7 @@ vi.mock('../llm/model-catalog.js', () => {
 // persistUserAllowRule are stubbed. `vi.hoisted` makes the refs/spies available
 // inside the hoisted mock factories.
 const { rulesRef, persistSpy, auditSpy } = vi.hoisted(() => ({
-  rulesRef: { orgRules: [] as PermissionRule[], agentRules: [] as PermissionRule[] },
+  rulesRef: { orgRules: [] as PermissionRule[], agentRules: [] as PermissionRule[], userRules: [] as PermissionRule[] },
   persistSpy: vi.fn(async () => {}),
   auditSpy: vi.fn(async () => {}),
 }));
@@ -52,7 +52,7 @@ vi.mock('./permission-policy.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./permission-policy.js')>();
   return {
     ...actual,
-    loadPolicyRules: vi.fn(async () => ({ orgRules: rulesRef.orgRules, agentRules: rulesRef.agentRules, userRules: [] })),
+    loadPolicyRules: vi.fn(async () => ({ orgRules: rulesRef.orgRules, agentRules: rulesRef.agentRules, userRules: rulesRef.userRules })),
     persistUserAllowRule: persistSpy,
   };
 });
@@ -130,6 +130,7 @@ describe('agentLoop — W3 permission gate', () => {
     vi.clearAllMocks();
     __resetRunRegistryForTests();
     rulesRef.orgRules = [];
+    rulesRef.userRules = [];
     rulesRef.agentRules = [];
     mockedExecuteTool.mockResolvedValue({ output: { ok: true } });
   });
@@ -200,12 +201,54 @@ describe('agentLoop — W3 permission gate', () => {
     const gen = agentLoop(makeContext(), [{ role: 'user', content: 'post' }]);
     const pump = (async () => { for await (const e of gen) events.push(e); })();
     await vi.waitFor(() => expect(events.some((e) => e.type === 'permission_request')).toBe(true));
-    resolvePermission('pc_1', 'allow_always');
+    resolvePermission('pc_1', 'allow_always', 'user-1');
     await pump;
     expect(persistSpy).toHaveBeenCalledWith(
       expect.objectContaining({ orgId: 'org-1', userId: 'user-1', toolName: 'slack_post_message' }),
     );
     expect(mockedExecuteTool).toHaveBeenCalledTimes(1);
+  });
+
+  it('case 22b: in a shared session, allow_always from someone else counts as allow_once', async () => {
+    rulesRef.orgRules = [{ toolPattern: 'slack_post_message', level: 'ask' }];
+    toolThenDone('slack_post_message', 'pc_1');
+    const events: ChatEvent[] = [];
+    const gen = agentLoop(makeContext(), [{ role: 'user', content: 'post' }]);
+    const pump = (async () => { for await (const e of gen) events.push(e); })();
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'permission_request')).toBe(true));
+    resolvePermission('pc_1', 'allow_always', 'contributor');
+    await pump;
+    expect(persistSpy).not.toHaveBeenCalled();
+    expect(mockedExecuteTool).toHaveBeenCalledTimes(1);
+  });
+
+  it('case 22c: a saved "Allow always" runs the tool without a prompt in the person\'s own chat', async () => {
+    rulesRef.userRules = [{ toolPattern: 'slack_post_message', level: 'allow' }];
+    toolThenDone('slack_post_message');
+    const events = await drain(agentLoop(makeContext({ honorUserAllow: true }), [{ role: 'user', content: 'post' }]));
+    expect(events.some((e) => e.type === 'permission_request')).toBe(false);
+    expect(mockedExecuteTool).toHaveBeenCalledTimes(1);
+  });
+
+  it('case 22d: a run that is not marked as the person\'s own chat still asks', async () => {
+    rulesRef.userRules = [{ toolPattern: 'slack_post_message', level: 'allow' }];
+    toolThenDone('slack_post_message');
+    const events = await drain(
+      agentLoop(makeContext({ permissionTimeoutMs: 20 }), [{ role: 'user', content: 'post' }]),
+    );
+    expect(events.some((e) => e.type === 'permission_request')).toBe(true);
+    expect(mockedExecuteTool).not.toHaveBeenCalled();
+  });
+
+  it('case 22e: an unattended run queues the call despite "Allow always", even if marked as chat', async () => {
+    rulesRef.userRules = [{ toolPattern: 'slack_post_message', level: 'allow' }];
+    toolThenDone('slack_post_message');
+    const queueToolAction = vi.fn(async () => 'action-1');
+    await drain(
+      agentLoop(makeContext({ honorUserAllow: true, queueToolAction }), [{ role: 'user', content: 'post' }]),
+    );
+    expect(queueToolAction).toHaveBeenCalledTimes(1);
+    expect(mockedExecuteTool).not.toHaveBeenCalled();
   });
 
   it('J2: ask-timeout → treated as deny, tool not run, run finalizes cleanly', async () => {
@@ -310,6 +353,7 @@ describe('agentLoop — W4 plan mode (read-only)', () => {
     vi.clearAllMocks();
     __resetRunRegistryForTests();
     rulesRef.orgRules = [];
+    rulesRef.userRules = [];
     rulesRef.agentRules = PLAN_PROFILE.rules;
     mockedExecuteTool.mockResolvedValue({ output: { ok: true } });
   });
@@ -340,6 +384,15 @@ describe('agentLoop — W4 plan mode (read-only)', () => {
     toolThenDone('recall_decisions', 'pc_1', { query: 'x' });
     await drain(agentLoop(planContext(), [{ role: 'user', content: 'research' }]));
     expect(mockedExecuteTool).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('"Allow always" does not open a write in plan mode (permissions flag: %s)', async (permissionsEnabled) => {
+    rulesRef.userRules = [{ toolPattern: 'slack_post_message', level: 'allow' }];
+    toolThenDone('slack_post_message');
+    await drain(
+      agentLoop({ ...planContext(), permissionsEnabled, honorUserAllow: true }, [{ role: 'user', content: 'post' }]),
+    );
+    expect(mockedExecuteTool).not.toHaveBeenCalled();
   });
 
   it('read-only enforcement holds even when the W3 permissions flag is OFF', async () => {

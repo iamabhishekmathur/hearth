@@ -13,10 +13,11 @@ import { isReadOnlyTool } from './tool-verbs.js';
  * in evaluation order wins.
  *
  * Scope precedence (highest first): user override → agent profile → org default.
- * A user-scope rule may only NARROW (make stricter): it may tighten an
- * `allow`/`ask` toward `ask`/`deny`, but it may NOT widen a rule the org marked
- * non-overridable (`userScopeOverridable: false`) — an org hard-deny stays deny
- * no matter what the user asks for.
+ * A user-scope rule may NARROW (make stricter): it may tighten an `allow`/`ask`
+ * toward `ask`/`deny`. It may widen in one case only: the person's own "Allow
+ * always" turns an `ask` into `allow` when the caller sets `honorUserAllow`
+ * (their own interactive chat). It never relaxes a `deny`, and never touches a
+ * rule marked non-overridable (`userScopeOverridable: false`).
  *
  * These interactive asks sit BELOW Hearth's durable routine-approval gates and
  * are ephemeral (WS + in-memory), not persisted approvals.
@@ -71,7 +72,7 @@ export interface PermissionDecisionResult {
   nonOverridable: boolean;
 }
 
-// Strictness ordering for the "user can only narrow" rule.
+// Strictness ordering: a user rule narrows when it is at least as strict.
 const STRICTNESS: Record<ToolPermissionLevel, number> = { allow: 0, ask: 1, deny: 2 };
 
 /**
@@ -148,12 +149,18 @@ export interface EvaluateInput {
    * cannot be trusted to catch every write.
    */
   external?: boolean;
-  /** User override rules (narrowing only). */
+  /** User override rules. They narrow; see `honorUserAllow` for the exception. */
   userRules?: PermissionRule[];
   /** Agent-profile rules. */
   agentRules?: PermissionRule[];
   /** Org default rules. Falls back to `DEFAULT_PERMISSION_RULES` when empty. */
   orgRules?: PermissionRule[];
+  /**
+   * Let a user `allow` rule ("Allow always") answer an overridable `ask`. Set it
+   * only for a person's own interactive chat. Off by default, so a caller that
+   * says nothing keeps asking.
+   */
+  honorUserAllow?: boolean;
 }
 
 /**
@@ -164,9 +171,9 @@ export interface EvaluateInput {
  *     This establishes the BASE decision + whether it is overridable.
  *  2. Find the first match in the agent-profile layer; if present, it replaces
  *     the base (agent profiles further restrict per the Plan/Build design).
- *  3. Find the first match in the user layer. A user rule applies ONLY if it
- *     NARROWS the current decision (makes it stricter) AND the current decision
- *     is overridable. A user rule may never widen a non-overridable org deny.
+ *  3. Find the first match in the user layer. A user rule applies ONLY if the
+ *     current decision is overridable AND the rule narrows it, or is an `allow`
+ *     answering an `ask` with `honorUserAllow` set. It never relaxes a `deny`.
  */
 export function evaluateToolCall(args: EvaluateInput): PermissionDecisionResult {
   const { toolName, input } = args;
@@ -196,9 +203,10 @@ export function evaluateToolCall(args: EvaluateInput): PermissionDecisionResult 
     overridable = overridable && agentMatch.userScopeOverridable !== false;
   }
 
-  // User layer may only narrow, and only if the current decision is overridable.
+  // User layer: narrow, or answer an `ask` in the person's own chat.
   const userMatch = firstMatch(userLayer, toolName, input);
-  if (userMatch && overridable && STRICTNESS[userMatch.level] >= STRICTNESS[level]) {
+  const answersAsk = args.honorUserAllow === true && level === 'ask' && userMatch?.level === 'allow';
+  if (userMatch && overridable && (answersAsk || STRICTNESS[userMatch.level] >= STRICTNESS[level])) {
     matched = userMatch;
     level = userMatch.level;
   }

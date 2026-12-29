@@ -615,7 +615,7 @@ router.post('/sessions/:id/permission', requireAuth, async (req, res, next) => {
     }
 
     const { resolvePermission } = await import('../agent/run-registry.js');
-    const resolved = resolvePermission(callId, decision as 'allow_once' | 'allow_always' | 'deny');
+    const resolved = resolvePermission(callId, decision as 'allow_once' | 'allow_always' | 'deny', userId);
     res.status(202).json({ data: { resolved } });
   } catch (err) {
     next(err);
@@ -1523,6 +1523,9 @@ async function runAgent(opts: RunAgentOpts): Promise<void> {
     // W3: gate the per-tool permission policy behind the `permissions` flag.
     // Off = today's behavior (no gating). Best-effort lookup — defaults false.
     context.permissionsEnabled = await isPermissionsEnabled(orgId);
+    // The run acts as the session owner. In a shared session, a message from
+    // someone else must not use the owner's "Allow always" rules.
+    context.honorUserAllow = (initiatorUserId ?? ownerUserId) === ownerUserId;
     contextSources = context.sources ?? [];
 
     // Emit memory debug info for dev/debug tools
