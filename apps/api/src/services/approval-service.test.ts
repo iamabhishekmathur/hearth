@@ -236,10 +236,13 @@ describe('getPendingApprovalsForUser (APPR-H-05, APPR-X-04)', () => {
     expect(prisma.approvalRequest.findMany).not.toHaveBeenCalled();
   });
 
-  it('queries for own + org-level pending approvals (APPR-X-04)', async () => {
+  it.each([
+    ['member', [{ userId: 'user-1' }]],
+    ['admin', [{ userId: 'user-1' }, { orgId: 'org-1' }]],
+  ])('a %s sees only approvals they may resolve (APPR-X-04)', async (role, expected) => {
     asMock(prisma.user.findUnique).mockResolvedValue({
       id: 'user-1',
-      role: 'member',
+      role,
       teamId: 'team-1',
       team: { orgId: 'org-1' },
     });
@@ -249,9 +252,6 @@ describe('getPendingApprovalsForUser (APPR-H-05, APPR-X-04)', () => {
 
     const where = asMock(prisma.approvalRequest.findMany).mock.calls[0][0].where;
     expect(where.status).toBe('pending');
-    expect(where.run.routine.OR).toEqual([
-      { userId: 'user-1' },
-      { orgId: 'org-1' },
-    ]);
+    expect(where.run.routine.OR).toEqual(expected);
   });
 });

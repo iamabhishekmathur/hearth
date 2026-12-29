@@ -2,6 +2,7 @@ import type { PermissionRule, ToolPermissionLevel } from '@hearth/shared';
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 import { getBuiltinProfile } from './agent-profiles.js';
+import { isReadOnlyTool } from './tool-verbs.js';
 
 /**
  * Per-tool permission policy (W3 of the opencode adaptation).
@@ -38,7 +39,8 @@ export const DEFAULT_PERMISSION_RULES: PermissionRule[] = [
   { toolPattern: 'send_email', level: 'ask' },
   { toolPattern: '*_create', level: 'ask' },
   { toolPattern: '*_update', level: 'ask' },
-  // MCP writes (mcp__provider__send/post/create/...) — ask.
+  // Integration tools are not listed here: `evaluateToolCall` asks for every
+  // one that is not clearly a read (see `external`).
   { toolPattern: 'mcp__*', argPattern: undefined, level: 'ask' },
   // Reads / recall / search / get — allow.
   { toolPattern: 'recall_*', level: 'allow' },
@@ -139,6 +141,13 @@ function firstMatch(
 export interface EvaluateInput {
   toolName: string;
   input: Record<string, unknown>;
+  /**
+   * The tool belongs to a connected integration (Slack, Gmail, a custom MCP
+   * server, ...). With no org rule for it, only a clear read is allowed; anything
+   * else asks. Its name comes from the integration, so a list of name patterns
+   * cannot be trusted to catch every write.
+   */
+  external?: boolean;
   /** User override rules (narrowing only). */
   userRules?: PermissionRule[];
   /** Agent-profile rules. */
@@ -171,6 +180,9 @@ export function evaluateToolCall(args: EvaluateInput): PermissionDecisionResult 
 
   // Base from org/default layer — always matches (defaults end with `*`).
   let matched = firstMatch(orgLayer, toolName, input);
+  if (args.external && matched?.scope === 'default' && matched.level === 'allow' && !isReadOnlyTool(toolName)) {
+    matched = { toolPattern: toolName, level: 'ask', scope: 'default' };
+  }
   let level: ToolPermissionLevel = matched?.level ?? 'allow';
   // A rule is overridable unless it explicitly sets userScopeOverridable:false.
   let overridable = matched?.userScopeOverridable !== false;

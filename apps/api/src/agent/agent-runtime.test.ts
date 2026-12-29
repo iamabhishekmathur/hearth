@@ -148,7 +148,7 @@ describe('agentLoop', () => {
     ]);
     expect(mockedExecuteTool).toHaveBeenCalledOnce();
     // Signal is threaded (undefined here — no abort).
-    expect(mockedExecuteTool).toHaveBeenCalledWith('search', { q: 'foo' }, expect.any(Map), 'user-1', undefined);
+    expect(mockedExecuteTool).toHaveBeenCalledWith('search', { q: 'foo' }, expect.any(Map), 'user-1', undefined, expect.objectContaining({ userId: 'user-1' }));
   });
 
   it('knowledge loop: an empty memory search in a run writes one silent signal when the run ends', async () => {

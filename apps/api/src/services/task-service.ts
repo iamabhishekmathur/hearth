@@ -4,6 +4,7 @@ import type {
   TaskStepStatus,
   TaskStepPhase,
   ReviewDecision,
+  TaskTriageAction,
 } from '@hearth/shared';
 import { VALID_STATUS_TRANSITIONS } from '@hearth/shared';
 import { Prisma } from '@prisma/client';
@@ -190,6 +191,32 @@ export async function updateTask(
     where: { id, userId },
     include: { subTasks: true },
   });
+}
+
+const TRIAGE: Record<TaskTriageAction, { from: TaskStatus; to: TaskStatus }> = {
+  accept: { from: 'auto_detected', to: 'backlog' },
+  dismiss: { from: 'auto_detected', to: 'archived' },
+  undo_accept: { from: 'backlog', to: 'auto_detected' },
+  undo_dismiss: { from: 'archived', to: 'auto_detected' },
+};
+
+/**
+ * Decides several of the caller's proposed tasks at once. A task that moved on
+ * in the meantime is left alone. Returns the ids that changed, which is also
+ * what an undo must send back.
+ */
+export async function triageTasks(
+  userId: string,
+  ids: string[],
+  action: TaskTriageAction,
+): Promise<string[]> {
+  const { from, to } = TRIAGE[action];
+  const changed = await prisma.task.updateManyAndReturn({
+    where: { id: { in: ids }, userId, status: from },
+    data: { status: to },
+    select: { id: true },
+  });
+  return changed.map((t) => t.id);
 }
 
 export async function deleteTask(id: string, userId: string) {

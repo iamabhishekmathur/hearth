@@ -60,3 +60,7 @@ Use **Replan** when the current plan is wrong, stale, or incomplete.
 ## Work Intake
 
 With integrations connected, Hearth can detect potential tasks from Slack, email, meetings, and related work streams. These land in **Auto-detected** for human triage before becoming planned work.
+
+Slack messages are part of [Proactive help](/guide/proactive-help), which is off until an admin and then you turn it on.
+
+To decide many proposed tasks at once, tick them in the **Auto-detected** column or use **Select all shown**, then select **Accept** or **Dismiss**. Accepted tasks move to **Backlog**; nothing starts by itself. **Undo** puts them back.

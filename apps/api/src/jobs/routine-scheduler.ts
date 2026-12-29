@@ -13,6 +13,7 @@ import { resolveDefaults, resolvePromptTemplate, validateParameterValues } from 
 import { getDownstreamChains } from '../services/chain-service.js';
 import { createPipelineRun, addRunToPipeline } from '../services/pipeline-service.js';
 import { recordSignal } from '../services/knowledge-signals.js';
+import { gateUnattendedRun } from '../services/tool-action-service.js';
 import { withJobContext } from '../lib/job-context.js';
 
 const QUEUE_NAME = 'routine-execution';
@@ -123,6 +124,7 @@ export async function processRoutineJob(job: Pick<Job<RoutineJobData>, 'data' | 
     });
     // Knowledge loop: the run's knowledge-search log is stored on this run.
     context.routineRunId = run.id;
+    await gateUnattendedRun(context, { source: 'routine', routineId, routineRunId: run.id });
 
     // Run agent loop
     let output = '';

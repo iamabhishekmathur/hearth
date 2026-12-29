@@ -38,6 +38,8 @@ const guideSidebar = [
       { text: 'Memory', link: '/guide/memory' },
       { text: 'Skills', link: '/guide/skills' },
       { text: 'Decision Graph', link: '/guide/decisions' },
+      { text: 'Approvals', link: '/guide/approvals' },
+      { text: 'Proactive Help', link: '/guide/proactive-help' },
       { text: 'Review Inbox', link: '/guide/review' },
     ],
   },

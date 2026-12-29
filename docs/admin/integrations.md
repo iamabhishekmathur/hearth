@@ -30,6 +30,15 @@ Connected tools let Hearth:
 - Deliver routine outputs to team channels.
 - Attach external context to tasks.
 
+## Slack Messages for Proactive Help
+
+[Proactive help](/guide/proactive-help) needs Slack to send channel messages to Hearth. In your Slack app:
+
+1. Under **Event Subscriptions**, set the request URL to `<API_URL>/api/v1/webhooks/slack` and subscribe to the bot events `message.channels` and `message.groups`.
+2. Under **OAuth & Permissions**, add the bot scopes `channels:history`, `groups:history`, `users:read` and `users:read.email`.
+3. Set `SLACK_SIGNING_SECRET` in Hearth.
+4. Connect Slack again so the new scopes apply, and invite the app to the channels it should read.
+
 ## Setup Flow
 
 1. Open **Settings > Integrations**.

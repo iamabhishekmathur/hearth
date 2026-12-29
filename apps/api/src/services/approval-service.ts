@@ -168,13 +168,15 @@ export async function handleApprovalTimeout(requestId: string, timeoutAction: 'a
 }
 
 export async function getPendingApprovalsForUser(userId: string) {
-  // Get user's org/team/role to determine which approvals they can see
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, role: true, teamId: true, team: { select: { orgId: true } } },
   });
   if (!user) return [];
+  const orgId = user.team?.orgId;
 
+  // Same people who may resolve one (see resolveApproval): the routine's owner,
+  // or an admin of its org. The output can be private, so nobody else sees it.
   return prisma.approvalRequest.findMany({
     where: {
       status: 'pending',
@@ -182,7 +184,7 @@ export async function getPendingApprovalsForUser(userId: string) {
         routine: {
           OR: [
             { userId }, // own routines
-            { orgId: user.team?.orgId ?? undefined }, // org-level routines
+            ...(user.role === 'admin' && orgId ? [{ orgId }] : []),
           ],
         },
       },

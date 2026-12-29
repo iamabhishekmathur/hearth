@@ -19,6 +19,7 @@ const TYPE_META: Record<string, { icon: string; label: string }> = {
   reaction_on_your_message: { icon: 'thumbs-up', label: 'Reaction' },
   task_assigned: { icon: 'board', label: 'Task assigned' },
   routine_result: { icon: 'clock', label: 'Routine' },
+  action_approval: { icon: 'check', label: 'Approval' },
   digest: { icon: 'activity', label: 'Daily brief' },
 };
 
@@ -52,6 +53,9 @@ export function NotificationBell({ onOpenSession }: NotificationBellProps) {
     } else if (n.entityType === 'review') {
       // Knowledge loop: a digest that says proposals wait opens Review.
       window.location.hash = '#/review';
+      setOpen(false);
+    } else if (n.entityType === 'approval') {
+      window.location.hash = '#/approvals';
       setOpen(false);
     }
   };

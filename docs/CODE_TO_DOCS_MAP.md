@@ -14,7 +14,8 @@ This file maps source code areas to their corresponding documentation pages. Whe
 | `apps/web/src/pages/tasks.tsx`, `apps/web/src/components/tasks/*`, `apps/web/src/hooks/use-tasks.ts` | `docs/guide/tasks.md` |
 | `apps/api/src/routes/tasks.ts`, `apps/api/src/services/task-service.ts`, `apps/api/src/services/task-planner.ts`, `apps/api/src/services/task-executor.ts` | `docs/guide/tasks.md` |
 | `apps/api/src/services/task-detector.ts`, `apps/api/src/routes/intake.ts` | `docs/guide/tasks.md` |
-| `apps/api/src/services/approval-service.ts`, `apps/api/src/routes/approvals.ts` | `docs/guide/tasks.md` |
+| `apps/api/src/services/proactivity-service.ts`, `apps/api/src/services/slack-intake.ts`, `apps/api/src/routes/proactivity.ts`, `apps/api/src/routes/admin/proactivity.ts`, `apps/api/src/routes/webhooks/slack.ts`, `apps/web/src/components/settings/proactivity-settings.tsx`, `apps/web/src/components/admin/proactivity-config.tsx` | `docs/guide/proactive-help.md`, `docs/developers/api/admin.md`, `docs/admin/integrations.md` |
+| `apps/api/src/services/approval-service.ts`, `apps/api/src/services/tool-action-service.ts`, `apps/api/src/agent/permission-policy.ts`, `apps/api/src/routes/approvals.ts`, `apps/web/src/pages/approvals.tsx`, `apps/web/src/components/approvals/*` (route `#/approvals`) | `docs/guide/approvals.md`, `docs/developers/api/approvals.md`, `docs/developers/architecture/database.md` |
 | `apps/api/src/services/task-context-service.ts`, `apps/api/src/services/task-context-extractor.ts` | `docs/guide/tasks.md` |
 | `apps/web/src/pages/routines.tsx`, `apps/web/src/components/routines/*`, `apps/api/src/routes/routines.ts` | `docs/guide/routines.md` |
 | `apps/api/src/services/chain-service.ts`, `apps/web/src/components/routines/chain-editor.tsx` | `docs/guide/routines.md` |

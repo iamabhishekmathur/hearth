@@ -464,7 +464,38 @@ ToolPermissionPolicy
   └── created_at
 ```
 
-Backs the interactive per-tool permission gate for chat agent runs (gated by the org `permissions` feature flag). Rules are evaluated first-match-wins in order `created_at ASC`, with scope precedence user → agent profile → org default, falling back to built-in Hearth defaults. Scope is encoded by which of `agent_profile_id` / `user_id` are set (both null = org default). These interactive asks are **ephemeral** (WebSocket + in-memory park) and distinct from the durable routine approval gates (`approval_requests`). RLS-isolated by `org_id`.
+Backs the interactive per-tool permission gate for chat agent runs (gated by the org `permissions` feature flag). Rules are evaluated first-match-wins in order `created_at ASC`, with scope precedence user → agent profile → org default, falling back to built-in Hearth defaults. Scope is encoded by which of `agent_profile_id` / `user_id` are set (both null = org default). In chat, asks are **ephemeral** (WebSocket + in-memory park). In runs nobody watches, they are stored in `tool_action_requests` (below). Both are distinct from the routine approval gates (`approval_requests`). RLS-isolated by `org_id`.
+
+### Tool Action Requests
+
+```
+ToolActionRequest
+  ├── org_id
+  ├── user_id (the person the run acts for)
+  ├── source ("routine" | "task" | "chat" | "other")
+  ├── routine_id, routine_run_id, task_id, session_id (nullable: where it came from)
+  ├── tool_name
+  ├── integration_id (nullable: set for integration tools)
+  ├── input (JSONB: the exact call)
+  ├── status ("pending" | "executing" | "done" | "failed" | "rejected")
+  ├── reviewer_id, reviewer_comment, error (nullable)
+  └── created_at, expires_at, resolved_at
+```
+
+A tool call an unattended run wanted to make. It is stored, not executed. Approval moves it from `pending` to `executing` in one statement and then runs it, so it runs at most once. A row left in `executing` means the process stopped during the call; it is not retried, because the call may already have taken effect. RLS-isolated by `org_id`.
+
+### Proactive Events
+
+```
+ProactiveEvent
+  ├── org_id, user_id (nullable: the person it was checked for)
+  ├── source ("slack"), event_key (unique per org: one event is handled once)
+  ├── outcome (task_created | not_actionable | duplicate | no_access | owner_off | no_owner | failed)
+  ├── task_id (nullable)
+  └── created_at
+```
+
+The log of background checks for proactive help. It never holds the message. Rows are removed after 30 days. RLS-isolated by `org_id`.
 
 ### User LLM Credentials
 

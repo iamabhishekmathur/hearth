@@ -1,16 +1,68 @@
 # Approvals
 
-Approvals provide a human-in-the-loop checkpoint for agent actions that require user review before execution. When the agent performs a high-impact action (e.g., sending an external message, modifying production data), it creates an approval request and waits for a human decision.
+Two kinds of item wait for a person:
+
+- **Actions** (`/approvals/actions`): a tool call from a routine, task or sub-agent that needs permission. It is stored and not executed. Approving runs it once. See the [Approvals guide](/guide/approvals).
+- **Routine outputs** (`/approvals`): the finished output of a routine with an approval gate, held before delivery.
 
 ## Authentication
 
 All endpoints require an authenticated session (HTTP-only cookie).
 
-## Endpoints
+## Actions
+
+#### GET /api/v1/approvals/actions
+
+List pending, unexpired actions the caller may decide: those acting for the caller and, for admins, those of team and org routines.
+
+**Response:** `200 OK`
+
+```json
+{
+  "data": [
+    {
+      "id": "0b9c…",
+      "source": "routine",
+      "sourceName": "Renewal nudges",
+      "toolName": "gmail_send_email",
+      "provider": "gmail",
+      "input": { "to": "customer@example.com", "subject": "Renewal", "body": "Hello" },
+      "status": "pending",
+      "error": null,
+      "bulkApprovable": true,
+      "createdAt": "2026-12-27T09:00:00.000Z",
+      "expiresAt": "2027-01-03T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
+#### POST /api/v1/approvals/actions/:id/resolve
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `decision` | string | Yes | `"approved"` or `"rejected"` |
+| `comment` | string | No | Up to 1,000 characters |
+| `bulk` | boolean | No | `true` when the person decided several at once. Recorded in the audit log. |
+
+**Response:** `200 OK` with the action. After an approval its `status` is `"done"`, or `"failed"` with `error` set.
+
+| Status | Meaning |
+|---|---|
+| `400` | `decision` is missing or invalid |
+| `404` | No such action, or the caller may not decide it |
+| `409` | Already decided, or expired |
+| `422` | `bulk` approval of an action that must be approved on its own (`bulkApprovable` is `false`) |
+
+---
+
+## Routine outputs
 
 #### GET /api/v1/approvals
 
-List pending approval requests for the current user.
+List held outputs the caller may resolve: their own routines' and, for admins, their org's.
 
 **Response:** `200 OK`
 

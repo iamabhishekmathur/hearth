@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { z } from 'zod';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import type { TaskStatus, TaskSource, TaskContextItemType, ReviewDecision } from '@hearth/shared';
+import { TASK_TRIAGE_ACTIONS } from '@hearth/shared';
 import { requireAuth, requireOrg } from '../middleware/auth.js';
 import * as taskService from '../services/task-service.js';
 import * as contextService from '../services/task-context-service.js';
@@ -108,6 +110,30 @@ router.post('/', requireAuth, requireOrg, async (req, res, next) => {
     });
 
     res.status(201).json({ data: task });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const triageSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(100),
+  action: z.enum(TASK_TRIAGE_ACTIONS),
+});
+
+/**
+ * POST /tasks/triage — accept or dismiss several proposed tasks, or undo that
+ */
+router.post('/triage', requireAuth, async (req, res, next) => {
+  try {
+    const body = triageSchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({
+        error: `ids (1 to 100) and action (${TASK_TRIAGE_ACTIONS.join(', ')}) are required`,
+      });
+      return;
+    }
+    const ids = await taskService.triageTasks(req.user!.id, body.data.ids, body.data.action);
+    res.json({ data: { ids } });
   } catch (err) {
     next(err);
   }

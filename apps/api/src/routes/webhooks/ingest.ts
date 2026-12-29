@@ -8,6 +8,7 @@ import { findMatchingTriggers } from '../../services/trigger-matcher.js';
 import { isDuplicate } from '../../services/event-dedup.js';
 import { enqueueRoutineForEvent } from '../../jobs/routine-scheduler.js';
 import { detectAndCreateTask, type FromHandle, type ThreadRef } from '../../services/task-detector.js';
+import { intakeSlackEvent } from './slack-events.js';
 import type { TaskSource } from '@hearth/shared';
 import { prisma } from '../../lib/prisma.js';
 
@@ -127,6 +128,11 @@ router.post('/:urlToken', async (req, res) => {
   // landEdges() can populate Person + produced_by + discussed_in. This is what
   // makes an external signal become a navigable task node.
   try {
+    if (endpoint.provider === 'slack') {
+      // Slack messages have one path, so the switches and channel access hold here too.
+      await intakeSlackEvent(payload, endpoint.orgId);
+      return;
+    }
     const detected = extractMessageSignal(endpoint.provider, payload);
     if (detected) {
       const ownerUserId = await resolveIntakeOwner(endpoint.orgId);

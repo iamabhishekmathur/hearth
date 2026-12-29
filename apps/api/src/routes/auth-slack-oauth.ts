@@ -26,7 +26,10 @@ router.get('/', requireAuth, (req, res) => {
     return;
   }
 
-  const scopes = 'channels:read,chat:write,search:read,im:read,groups:read';
+  // *:history delivers channel messages for proactive help; users:read.email
+  // matches a mentioned Slack user to a Hearth member.
+  const scopes =
+    'channels:read,chat:write,search:read,im:read,groups:read,channels:history,groups:history,users:read,users:read.email';
   const redirectUri = `${env.API_URL}/api/v1/auth/slack/callback`;
   // CSRF protection: bind the install to this session with a one-time `state`.
   const state = randomBytes(24).toString('base64url');

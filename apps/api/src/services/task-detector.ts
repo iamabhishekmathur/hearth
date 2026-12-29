@@ -183,13 +183,20 @@ export async function classifyMessage(
 
 // ── Main detection pipeline ──────────────────────────────────────────────
 
+export interface DetectionResult {
+  created: boolean;
+  outcome: 'task_created' | 'not_actionable' | 'duplicate' | 'failed';
+  taskId?: string;
+  reason?: string;
+}
+
 /**
  * Process a message for task detection.
  * Classifies via LLM, deduplicates, and creates tasks for actionable messages.
  */
 export async function detectAndCreateTask(
   message: DetectedMessage,
-): Promise<{ created: boolean; taskId?: string; reason?: string }> {
+): Promise<DetectionResult> {
   const classification = await classifyMessage(message.text, {
     channel: message.channel,
     from: message.from,
@@ -199,6 +206,7 @@ export async function detectAndCreateTask(
   if (!classification.actionable) {
     return {
       created: false,
+      outcome: 'not_actionable',
       reason: `Not actionable (confidence: ${classification.confidence.toFixed(2)})`,
     };
   }
@@ -206,7 +214,7 @@ export async function detectAndCreateTask(
   // Check for duplicates
   const isDuplicate = await checkDuplicate(message.userId, classification.title);
   if (isDuplicate) {
-    return { created: false, reason: 'Duplicate detected' };
+    return { created: false, outcome: 'duplicate', reason: 'Duplicate detected' };
   }
 
   try {
@@ -248,10 +256,10 @@ export async function detectAndCreateTask(
       { taskId: task.id, source: message.source, confidence: classification.confidence },
       'Auto-detected task created',
     );
-    return { created: true, taskId: task.id };
+    return { created: true, outcome: 'task_created', taskId: task.id };
   } catch (err) {
     logger.error({ err, source: message.source }, 'Failed to create auto-detected task');
-    return { created: false, reason: 'Creation failed' };
+    return { created: false, outcome: 'failed', reason: 'Creation failed' };
   }
 }
 

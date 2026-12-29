@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { Task, TaskStatus } from '@hearth/shared';
+import type { Task, TaskStatus, TaskTriageAction } from '@hearth/shared';
 import { VALID_STATUS_TRANSITIONS } from '@hearth/shared';
 import { useTasks } from '@/hooks/use-tasks';
 import { KanbanColumn } from '@/components/tasks/kanban-column';
@@ -20,7 +20,7 @@ const KANBAN_COLUMNS: TaskStatus[] = [
 type FilterTab = 'all' | 'mine' | 'auto';
 
 export function TasksPage() {
-  const { tasks, loading, fetchTasks, createTask, updateTask, addContext } = useTasks();
+  const { tasks, loading, fetchTasks, createTask, updateTask, triageTasks, addContext } = useTasks();
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -80,6 +80,30 @@ export function TasksPage() {
       fetchTasks();
     },
     [addContext, fetchTasks],
+  );
+
+  const [lastTriage, setLastTriage] = useState<{
+    ids: string[];
+    action: 'accept' | 'dismiss';
+  } | null>(null);
+  const [triageError, setTriageError] = useState(false);
+
+  const runTriage = useCallback(
+    async (ids: string[], action: TaskTriageAction) => {
+      setTriageError(false);
+      try {
+        const changed = await triageTasks(ids, action);
+        setLastTriage(
+          (action === 'accept' || action === 'dismiss') && changed.length > 0
+            ? { ids: changed, action }
+            : null,
+        );
+      } catch {
+        setTriageError(true);
+      }
+      await fetchTasks();
+    },
+    [triageTasks, fetchTasks],
   );
 
   /* ---- Filtering --------------------------------------------------------- */
@@ -221,8 +245,46 @@ export function TasksPage() {
               onDrop={handleDrop}
               onTaskUpdate={handleCardUpdate}
               onTaskAddContext={handleAddContext}
+              onTriage={status === 'auto_detected' ? runTriage : undefined}
             />
           ))}
+        </div>
+      )}
+
+      {(lastTriage || triageError) && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 border-t border-hearth-border bg-hearth-card px-6 py-3 text-sm text-hearth-text"
+        >
+          {triageError || !lastTriage ? (
+            <span className="text-hearth-err">Could not save your decision. Try again.</span>
+          ) : (
+            <span>
+              {lastTriage.ids.length} {lastTriage.ids.length === 1 ? 'task' : 'tasks'}{' '}
+              {lastTriage.action === 'accept' ? 'moved to Backlog' : 'dismissed'}
+            </span>
+          )}
+          <div className="flex gap-2">
+            {lastTriage && !triageError && (
+              <HButton
+                variant="secondary"
+                size="sm"
+                onClick={() => void runTriage(lastTriage.ids, `undo_${lastTriage.action}`)}
+              >
+                Undo
+              </HButton>
+            )}
+            <HButton
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setLastTriage(null);
+                setTriageError(false);
+              }}
+            >
+              Close
+            </HButton>
+          </div>
         </div>
       )}
 

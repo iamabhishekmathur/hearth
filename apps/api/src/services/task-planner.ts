@@ -4,6 +4,7 @@ import { logger } from '../lib/logger.js';
 import { prisma } from '../lib/prisma.js';
 import * as taskService from './task-service.js';
 import { buildAgentContext } from '../agent/context-builder.js';
+import { gateUnattendedRun } from './tool-action-service.js';
 import { agentLoop } from '../agent/agent-runtime.js';
 import { emitToTask } from '../ws/socket-manager.js';
 import { enqueueExecution } from './task-executor.js';
@@ -143,6 +144,7 @@ export function createTaskPlanningWorker() {
         const context = await buildAgentContext(userId, taskId);
         context.signalSource = 'task';
         context.taskId = taskId;
+        await gateUnattendedRun(context, { source: 'task', taskId });
         const prompt = await buildPlanningPrompt(
           { id: taskId, title: task.title, description: task.description, context: task.context },
           reviewFeedback,

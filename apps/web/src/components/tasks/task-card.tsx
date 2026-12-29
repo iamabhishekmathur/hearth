@@ -21,9 +21,19 @@ interface TaskCardProps {
     patch: { title?: string; description?: string; priority?: number },
   ) => Promise<void> | void;
   onAddContext?: (id: string, note: string) => Promise<void> | void;
+  /** Set when the card can be picked for a bulk decision. */
+  selected?: boolean;
+  onSelect?: (id: string) => void;
 }
 
-export function TaskCard({ task, onClick, onUpdate, onAddContext }: TaskCardProps) {
+export function TaskCard({
+  task,
+  onClick,
+  onUpdate,
+  onAddContext,
+  selected,
+  onSelect,
+}: TaskCardProps) {
   const editable = EDITABLE_STATUSES.has(task.status);
 
   const [editing, setEditing] = useState<'title' | 'description' | null>(null);
@@ -164,6 +174,16 @@ export function TaskCard({ task, onClick, onUpdate, onAddContext }: TaskCardProp
 
       {/* Footer */}
       <div className="mt-2 flex items-center gap-2">
+        {onSelect && (
+          <input
+            type="checkbox"
+            checked={!!selected}
+            onChange={() => onSelect(task.id)}
+            onKeyDown={(e) => e.stopPropagation()}
+            aria-label={`Select ${task.title}`}
+            className="h-4 w-4 cursor-pointer accent-[var(--hearth-accent)]"
+          />
+        )}
         <span className="rounded bg-hearth-chip px-1.5 py-0.5 text-xs text-hearth-text-muted">
           {SOURCE_LABELS[task.source] ?? task.source}
         </span>

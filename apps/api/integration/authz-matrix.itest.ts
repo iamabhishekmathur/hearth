@@ -69,6 +69,7 @@ const ADMIN_ROUTE_POLICY: PolicyEntry[] = [
   { prefix: '/api/v1/admin/cognitive/', policy: 'admin', reason: 'cognitive.ts router.use(requireRole(admin))' },
   { prefix: '/api/v1/admin/compliance/', policy: 'admin', reason: 'compliance.ts requireRole(admin)' },
   { prefix: '/api/v1/admin/governance/', policy: 'admin', reason: 'governance.ts router.use(requireRole(admin))' },
+  { prefix: '/api/v1/admin/proactivity/', policy: 'admin', reason: 'proactivity.ts router.use(requireRole(admin))' },
   { prefix: '/api/v1/admin/integrations/', policy: 'admin', reason: 'integrations.ts router.use(requireRole(admin))' },
   { prefix: '/api/v1/admin/llm-config/', policy: 'admin', reason: 'llm-config.ts requireRole(admin)' },
   { prefix: '/api/v1/admin/routines/', policy: 'admin', reason: 'admin/routines.ts requireRole(admin)' },

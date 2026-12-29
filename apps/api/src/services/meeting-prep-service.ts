@@ -1,5 +1,6 @@
 import { logger } from '../lib/logger.js';
 import { buildAgentContext } from '../agent/context-builder.js';
+import { gateUnattendedRun } from './tool-action-service.js';
 import { agentLoop } from '../agent/agent-runtime.js';
 import { deliver } from './delivery-service.js';
 import * as taskService from './task-service.js';
@@ -68,6 +69,7 @@ export async function generateMeetingPrep(
   try {
     const context = await buildAgentContext(userId, `meeting-prep-${event.id}`);
     context.signalSource = 'other';
+    await gateUnattendedRun(context, { source: 'other' });
 
     const attendeeList = event.attendees
       ?.map((a) => a.displayName ?? a.email)

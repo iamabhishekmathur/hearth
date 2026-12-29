@@ -9,6 +9,7 @@ import type {
   TaskReview,
   TaskExecutionStep,
   ReviewDecision,
+  TaskTriageAction,
 } from '@hearth/shared';
 import { io, type Socket } from 'socket.io-client';
 
@@ -58,6 +59,12 @@ export function useTasks() {
     return res.data;
   }, []);
 
+  /** Decides several proposed tasks at once; returns the ids that changed. */
+  const triageTasks = useCallback(async (ids: string[], action: TaskTriageAction) => {
+    const res = await api.post<{ data: { ids: string[] } }>('/tasks/triage', { ids, action });
+    return res.data.ids;
+  }, []);
+
   const deleteTask = useCallback(async (id: string) => {
     await api.delete(`/tasks/${id}`);
   }, []);
@@ -78,6 +85,7 @@ export function useTasks() {
     fetchTasks,
     createTask,
     updateTask,
+    triageTasks,
     deleteTask,
     addContext,
   };
