@@ -56,6 +56,40 @@ describe('plan profile — read-only enforcement (W4)', () => {
     expect(evalInPlan('some_new_write_tool').level).toBe('deny');
   });
 
+  it.each([
+    'get_or_create_contact',
+    'search_and_replace',
+    'list_add_member',
+    'get_and_delete',
+    'recall_and_forward',
+    'delete_saved_search',
+    'list_unsubscribe',
+  ])('denies a write whose name looks like a read (%s)', (toolName) => {
+    for (const external of [true, false]) {
+      const r = evaluateToolCall({ toolName, input: {}, external, agentRules: planAgentRules });
+      expect(r.level).toBe('deny');
+      expect(r.nonOverridable).toBe(true);
+    }
+  });
+
+  it('ALLOWS clarify and read_file', () => {
+    expect(evalInPlan('clarify', { question: 'q' }).level).toBe('allow');
+    expect(evalInPlan('read_file', { path: 'p' }).level).toBe('allow');
+  });
+
+  it.each([true, false])(
+    'an org deny on a read holds in plan mode (userScopeOverridable: %s)',
+    (userScopeOverridable) => {
+      const r = evaluateToolCall({
+        toolName: 'search_payroll',
+        input: {},
+        agentRules: planAgentRules,
+        orgRules: [{ toolPattern: 'search_payroll', level: 'deny', userScopeOverridable }],
+      });
+      expect(r.level).toBe('deny');
+    },
+  );
+
   it('the plan deny is non-overridable — a user allow rule cannot widen it', () => {
     const r = evaluateToolCall({
       toolName: 'create_task',

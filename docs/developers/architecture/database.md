@@ -466,6 +466,8 @@ ToolPermissionPolicy
 
 Backs the interactive per-tool permission gate for chat agent runs (gated by the org `permissions` feature flag). Rules are evaluated first-match-wins in order `created_at ASC`, with scope precedence user → agent profile → org default, falling back to built-in Hearth defaults. Scope is encoded by which of `agent_profile_id` / `user_id` are set (both null = org default). In chat, asks are **ephemeral** (WebSocket + in-memory park). In runs nobody watches, they are stored in `tool_action_requests` (below). Both are distinct from the routine approval gates (`approval_requests`). RLS-isolated by `org_id`.
 
+An agent-profile rule replaces the org or default decision, with one limit: it never relaxes a `deny`. If the org or a built-in default denies a tool, a profile `allow` or `ask` for it has no effect, whatever `user_scope_overridable` says.
+
 ### Tool Action Requests
 
 ```

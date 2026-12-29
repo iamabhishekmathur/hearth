@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isBulkApprovable } from './tool-verbs.js';
+import { isBulkApprovable, isReadOnlyTool } from './tool-verbs.js';
 
 describe('isBulkApprovable', () => {
   it.each([
@@ -26,4 +26,20 @@ describe('isBulkApprovable', () => {
     'do_the_thing', // unknown
     'gmail_search', // not a write at all
   ])('%s is decided on its own', (name) => expect(isBulkApprovable(name)).toBe(false));
+});
+
+describe('isReadOnlyTool', () => {
+  it.each([
+    'search_and_replace',
+    'searchAndReplace',
+    'get_or_init_workspace', // a compound name is never a clear read
+    'gmail_mark_as_read',
+    'list_unsubscribe',
+    'getURLAndDelete',
+  ])('%s is not a clear read', (name) => expect(isReadOnlyTool(name)).toBe(false));
+
+  it.each(['searchIssues', 'getURLMetadata', 'gmail_list_labels', 'get_order'])(
+    '%s is a clear read',
+    (name) => expect(isReadOnlyTool(name)).toBe(true),
+  );
 });

@@ -1,7 +1,7 @@
 import type { PermissionRule, ToolPermissionLevel } from '@hearth/shared';
 import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
-import { getBuiltinProfile } from './agent-profiles.js';
+import { getBuiltinProfile, type AgentProfileRule } from './agent-profiles.js';
 import { isReadOnlyTool } from './tool-verbs.js';
 
 /**
@@ -17,6 +17,9 @@ import { isReadOnlyTool } from './tool-verbs.js';
  * `allow`/`ask` toward `ask`/`deny`, but it may NOT widen a rule the org marked
  * non-overridable (`userScopeOverridable: false`) — an org hard-deny stays deny
  * no matter what the user asks for.
+ *
+ * An agent-profile rule replaces the org/default decision, except that it never
+ * relaxes a `deny`.
  *
  * These interactive asks sit BELOW Hearth's durable routine-approval gates and
  * are ephemeral (WS + in-memory), not persisted approvals.
@@ -56,7 +59,7 @@ export const DEFAULT_PERMISSION_RULES: PermissionRule[] = [
 /** The scope a rule came from. Drives precedence and overridability. */
 export type RuleScope = 'user' | 'agent' | 'org' | 'default';
 
-export interface ScopedRule extends PermissionRule {
+export interface ScopedRule extends AgentProfileRule {
   scope: RuleScope;
 }
 
@@ -131,9 +134,9 @@ function firstMatch(
   input: Record<string, unknown>,
 ): ScopedRule | undefined {
   for (const rule of rules) {
-    if (toolNameMatches(rule.toolPattern, toolName) && argPatternMatches(rule.argPattern, input)) {
-      return rule;
-    }
+    if (!toolNameMatches(rule.toolPattern, toolName)) continue;
+    if (rule.clearReadOnly && !isReadOnlyTool(toolName)) continue;
+    if (argPatternMatches(rule.argPattern, input)) return rule;
   }
   return undefined;
 }
@@ -151,7 +154,7 @@ export interface EvaluateInput {
   /** User override rules (narrowing only). */
   userRules?: PermissionRule[];
   /** Agent-profile rules. */
-  agentRules?: PermissionRule[];
+  agentRules?: AgentProfileRule[];
   /** Org default rules. Falls back to `DEFAULT_PERMISSION_RULES` when empty. */
   orgRules?: PermissionRule[];
 }
@@ -163,7 +166,7 @@ export interface EvaluateInput {
  *  1. Find the first match in the org layer (org rules, then built-in defaults).
  *     This establishes the BASE decision + whether it is overridable.
  *  2. Find the first match in the agent-profile layer; if present, it replaces
- *     the base (agent profiles further restrict per the Plan/Build design).
+ *     the base, unless the base is a `deny` and the profile rule is weaker.
  *  3. Find the first match in the user layer. A user rule applies ONLY if it
  *     NARROWS the current decision (makes it stricter) AND the current decision
  *     is overridable. A user rule may never widen a non-overridable org deny.
@@ -187,9 +190,9 @@ export function evaluateToolCall(args: EvaluateInput): PermissionDecisionResult 
   // A rule is overridable unless it explicitly sets userScopeOverridable:false.
   let overridable = matched?.userScopeOverridable !== false;
 
-  // Agent profile layer refines the base (if it matches).
+  // Agent profile layer refines the base (if it matches), but never relaxes a deny.
   const agentMatch = firstMatch(agentLayer, toolName, input);
-  if (agentMatch) {
+  if (agentMatch && !(level === 'deny' && agentMatch.level !== 'deny')) {
     matched = agentMatch;
     level = agentMatch.level;
     // Agent profiles don't relax the org's non-overridable flag.
@@ -221,7 +224,7 @@ export async function loadPolicyRules(input: {
   orgId: string;
   agentProfileId?: string | null;
   userId?: string | null;
-}): Promise<{ orgRules: PermissionRule[]; agentRules: PermissionRule[]; userRules: PermissionRule[] }> {
+}): Promise<{ orgRules: PermissionRule[]; agentRules: AgentProfileRule[]; userRules: PermissionRule[] }> {
   // W4: built-in agent profiles (plan/build) carry their rules in code, not the
   // DB — so the read-only plan guarantee holds without per-org seeding. These
   // come FIRST in the agent layer (first-match-wins), ahead of any org-authored
@@ -242,7 +245,7 @@ export async function loadPolicyRules(input: {
     });
 
     const orgRules: PermissionRule[] = [];
-    const agentRules: PermissionRule[] = [];
+    const agentRules: AgentProfileRule[] = [];
     const userRules: PermissionRule[] = [];
     for (const row of rows) {
       const rule: PermissionRule = {

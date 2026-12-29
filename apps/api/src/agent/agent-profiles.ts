@@ -19,39 +19,45 @@ import type { AgentMode, PermissionRule } from '@hearth/shared';
  *
  * Read-only enforcement for `plan`:
  *   The agent layer denies every write/side-effect tool and allows only
- *   read/recall/search tools (plus the planning-output tool). Because the W3
- *   evaluator lets the agent layer REPLACE the org/default base decision when it
- *   matches, these rules make writes a hard `deny` regardless of the org policy
- *   — a write tool requested in plan mode returns `blocked_by_policy` and never
- *   runs, so no side effect can leak.
+ *   read/recall/search tools (plus the planning-output tool). A read pattern
+ *   alone is not enough: `get_*` also matches `get_or_create_contact`, so the
+ *   read rules also need `clearReadOnly`. The W3 evaluator lets the agent layer
+ *   tighten the org/default base decision, so a write is a hard `deny` whatever
+ *   the org policy says — it returns `blocked_by_policy` and never runs. The
+ *   agent layer cannot relax a `deny`, so a read the org blocks stays blocked.
  */
 
 export const PLAN_PROFILE_ID = 'builtin:plan';
 export const BUILD_PROFILE_ID = 'builtin:build';
 
+export interface AgentProfileRule extends PermissionRule {
+  /** Match only a tool whose name is clearly a read (`isReadOnlyTool`). */
+  clearReadOnly?: true;
+}
+
 export interface AgentProfile {
   id: string;
   mode: AgentMode;
   /** Agent-layer permission rules (fed to evaluateToolCall as `agentRules`). */
-  rules: PermissionRule[];
+  rules: AgentProfileRule[];
   /** Appended to the system prompt for runs under this profile. */
   promptAddendum: string;
 }
 
 /**
- * Plan profile — READ-ONLY. First-match-wins, so the write/side-effect denies
- * come before the broad read allows. The trailing `*` → deny makes anything not
- * explicitly recognized as a read also denied (fail-closed for planning).
+ * Plan profile — READ-ONLY. First-match-wins, so a tool that matches no allow
+ * rule reaches the trailing `*` → deny. Anything not clearly recognized as a
+ * read is denied (fail-closed for planning).
  */
-const PLAN_RULES: PermissionRule[] = [
+const PLAN_RULES: AgentProfileRule[] = [
   // The planning-output tool is always allowed so the agent can emit its plan.
   { toolPattern: 'submit_plan', level: 'allow' },
-  // Reads / recall / search / get / list — the only side-effect-free verbs.
-  { toolPattern: 'recall_*', level: 'allow' },
-  { toolPattern: 'get_*', level: 'allow' },
-  { toolPattern: 'search_*', level: 'allow' },
-  { toolPattern: '*_search', level: 'allow' },
-  { toolPattern: 'list_*', level: 'allow' },
+  // Reads / recall / search / get / list — only when the whole name is a clear read.
+  { toolPattern: 'recall_*', level: 'allow', clearReadOnly: true },
+  { toolPattern: 'get_*', level: 'allow', clearReadOnly: true },
+  { toolPattern: 'search_*', level: 'allow', clearReadOnly: true },
+  { toolPattern: '*_search', level: 'allow', clearReadOnly: true },
+  { toolPattern: 'list_*', level: 'allow', clearReadOnly: true },
   { toolPattern: 'web_fetch', level: 'allow' },
   { toolPattern: 'web_search', level: 'allow' },
   { toolPattern: 'read_file', level: 'allow' },

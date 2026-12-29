@@ -151,3 +151,64 @@ describe('evaluateToolCall — rule matching', () => {
     expect(post('#general')).toBe('ask');
   });
 });
+
+describe('evaluateToolCall — an agent profile never relaxes a deny', () => {
+  const agentRules: PermissionRule[] = [{ toolPattern: 'search_*', level: 'allow' }];
+
+  it.each([true, false])(
+    'an org deny survives a profile allow (userScopeOverridable: %s)',
+    (userScopeOverridable) => {
+      const orgRules: PermissionRule[] = [
+        { toolPattern: 'search_payroll', level: 'deny', userScopeOverridable },
+      ];
+      const args = { toolName: 'search_payroll', input: {}, orgRules };
+      const inProfile = evaluateToolCall({ ...args, agentRules });
+      expect(inProfile).toEqual(evaluateToolCall(args));
+      expect(inProfile.level).toBe('deny');
+      expect(inProfile.matchedRule?.scope).toBe('org');
+      expect(inProfile.nonOverridable).toBe(!userScopeOverridable);
+    },
+  );
+
+  it('an org deny survives a profile ask', () => {
+    const r = evaluateToolCall({
+      toolName: 'search_payroll',
+      input: {},
+      orgRules: [{ toolPattern: 'search_payroll', level: 'deny' }],
+      agentRules: [{ toolPattern: 'search_*', level: 'ask' }],
+    });
+    expect(r.level).toBe('deny');
+  });
+
+  it('a built-in default deny survives a profile allow', () => {
+    const r = evaluateToolCall({
+      toolName: 'integration_delete',
+      input: {},
+      agentRules: [{ toolPattern: '*', level: 'allow' }],
+    });
+    expect(r.level).toBe('deny');
+    expect(r.nonOverridable).toBe(true);
+  });
+
+  it('a profile and a user allow together still do not relax an org deny', () => {
+    const r = evaluateToolCall({
+      toolName: 'search_payroll',
+      input: {},
+      orgRules: [{ toolPattern: 'search_payroll', level: 'deny' }],
+      agentRules,
+      userRules: [{ toolPattern: 'search_payroll', level: 'allow' }],
+    });
+    expect(r.level).toBe('deny');
+  });
+
+  it('a profile still tightens an org allow', () => {
+    const r = evaluateToolCall({
+      toolName: 'search_payroll',
+      input: {},
+      orgRules: [{ toolPattern: 'search_payroll', level: 'allow' }],
+      agentRules: [{ toolPattern: '*', level: 'deny', userScopeOverridable: false }],
+    });
+    expect(r.level).toBe('deny');
+    expect(r.nonOverridable).toBe(true);
+  });
+});

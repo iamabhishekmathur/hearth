@@ -1,7 +1,8 @@
 /**
  * Whether a tool reads or writes, judged from its name. Used by routine dry
  * runs (which hold back every write) and by the permission policy (which asks
- * before an integration tool that is not clearly a read).
+ * before an integration tool that is not clearly a read, and denies one in plan
+ * mode).
  */
 const READ_VERBS = new Set([
   'get',
@@ -16,7 +17,10 @@ const READ_VERBS = new Set([
   'view',
 ]);
 
-/** Any of these in a tool name marks it as a write, whatever else it says. */
+/**
+ * Any of these in a tool name marks it as a write, whatever else it says. Nouns
+ * that reads often use (order, transfer, refund) are left out.
+ */
 const WRITE_VERBS = new Set([
   'send',
   'post',
@@ -59,10 +63,46 @@ const WRITE_VERBS = new Set([
   'label',
   'trash',
   'draft',
+  'replace',
+  'modify',
+  'insert',
+  'upsert',
+  'append',
+  'rename',
+  'copy',
+  'duplicate',
+  'clone',
+  'import',
+  'sync',
+  'mark',
+  'reset',
+  'clear',
+  'purge',
+  'erase',
+  'wipe',
+  'destroy',
+  'drop',
+  'cancel',
+  'revoke',
+  'grant',
+  'enable',
+  'disable',
+  'trigger',
+  'deploy',
+  'install',
+  'uninstall',
+  'subscribe',
+  'unsubscribe',
+  'restore',
+  'revert',
 ]);
+
+/** A name that joins two actions (get_or_init, search_and_x) is not clearly one read. */
+const JOINERS = new Set(['and', 'or', 'then']);
 
 function wordsOf(name: string): string[] {
   return name
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2') // getURLAndDelete
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2') // custom MCP servers often use camelCase
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -71,7 +111,7 @@ function wordsOf(name: string): string[] {
 
 /**
  * Fail-closed: a tool is read-only only when its name has a read verb and no
- * write verb. Unknown tools (code execution, sub-agents, "clarify", …) are
+ * write verb, and does not join two actions. Unknown tools (code execution, sub-agents, "clarify", …) are
  * held back. Examples: recall_memory, web_search, read_file, slack_list_channels and
  * jira_get_issue pass; slack_post_message, gmail_send_email,
  * jira_create_issue, create_routine, update_routine, save_memory and
@@ -79,7 +119,7 @@ function wordsOf(name: string): string[] {
  */
 export function isReadOnlyTool(name: string): boolean {
   const words = wordsOf(name);
-  if (words.some((w) => WRITE_VERBS.has(w))) return false;
+  if (words.some((w) => WRITE_VERBS.has(w) || JOINERS.has(w))) return false;
   return words.some((w) => READ_VERBS.has(w));
 }
 
